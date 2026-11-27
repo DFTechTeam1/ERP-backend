@@ -112,6 +112,7 @@ use Modules\Production\Jobs\PostEquipmentUpdateJob;
 use Modules\Production\Jobs\Project\RejectRequestEditSongJob;
 use Modules\Production\Jobs\ProjectClassChangedJob;
 use Modules\Production\Jobs\ProofOfWorkJob;
+use Modules\Production\Jobs\RebalanceWorkloadAfterSubtitutePic;
 use Modules\Production\Jobs\RemovePicFromSong;
 use Modules\Production\Jobs\RemovePMFromProjectJob;
 use Modules\Production\Jobs\RemoveUserFromTaskJob;
