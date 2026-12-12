@@ -253,7 +253,7 @@ class ProjectQuotationService
             'date' => date('d F Y', strtotime($data->deal->project_date)),
             'designJob' => $data->design_job,
             'description' => $data->description,
-            'price' => 'Rp'.number_format(num: $data->fix_price, decimal_separator: ','),
+            'price' => 'Rp' . number_format(num: $data->fix_price, decimal_separator: ','),
             'client' => [
                 'name' => $data->deal->customer->name,
                 'city' => $data->deal->city->name,
@@ -290,6 +290,11 @@ class ProjectQuotationService
             ]);
 
         $filename = "Quot {$data->quotation_id} - {$data->deal->customer->name} - {$data->deal->project_date}.pdf";
+
+        // activity log
+        activity()->performedOn($data->deal)
+            ->useLog('Quotation Downloaded')
+            ->log('Quotation ' . $data->quotation_id . ' has been downloaded');
 
         if ($type == 'stream') {
             return $pdf->stream($filename);
@@ -381,14 +386,14 @@ class ProjectQuotationService
         // set transactions
         $transactions = $deal->transactions->map(function ($transaction) {
             return [
-                'payment' => 'Rp'.number_format(num: $transaction->payment_amount, decimal_separator: ','),
+                'payment' => 'Rp' . number_format(num: $transaction->payment_amount, decimal_separator: ','),
                 'transaction_date' => date('d F Y', strtotime($transaction->transaction_date)),
             ];
         });
 
         if ($type === 'bill') { // merge amount and transaction date
             $transactions = collect($transactions)->push([
-                'payment' => 'Rp'.number_format(num: $requestAmount, decimal_separator: ','),
+                'payment' => 'Rp' . number_format(num: $requestAmount, decimal_separator: ','),
                 'transaction_date' => date('d F Y', strtotime($requestDate)),
             ]);
         }
@@ -397,8 +402,8 @@ class ProjectQuotationService
             'projectName' => $deal->name,
             'projectDate' => "{$date} {$month} {$year}",
             'venue' => $deal->venue,
-            'fixPrice' => 'Rp'.number_format(num: $deal->finalQuotation->fix_price, decimal_separator: ','),
-            'payment' => 'Rp'.number_format(num: $requestAmount, decimal_separator: ','),
+            'fixPrice' => 'Rp' . number_format(num: $deal->finalQuotation->fix_price, decimal_separator: ','),
+            'payment' => 'Rp' . number_format(num: $requestAmount, decimal_separator: ','),
             'customer' => [
                 'name' => $deal->customer->name,
                 'city' => $deal->city->name,

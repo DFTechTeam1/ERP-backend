@@ -97,8 +97,8 @@ class InvoiceService
                     'uid' => $uid,
                     'number' => $item->parent_number,
                     'sequence' => $item->sequence,
-                    'amount' => 'Rp'.number_format(num: $item->amount, decimal_separator: ','),
-                    'paid_amount' => 'Rp'.number_format(num: $item->paid_amount, decimal_separator: ','),
+                    'amount' => 'Rp' . number_format(num: $item->amount, decimal_separator: ','),
+                    'paid_amount' => 'Rp' . number_format(num: $item->paid_amount, decimal_separator: ','),
                     'status' => $item->status->label(),
                     'status_color' => $item->status->color(),
                 ];
@@ -231,6 +231,11 @@ class InvoiceService
 
             // running notifications
             InvoiceHasBeenCreatedJob::dispatch($invoice->uid, $user);
+
+            activity()->performedOn($projectDeal)
+                ->causedBy($user)
+                ->useLog('Invoice issued')
+                ->log('Invoice for Rp. ' . number_format($data['amount']) . ' has been issued');
 
             return generalResponse(
                 message: 'success',
@@ -410,12 +415,12 @@ class InvoiceService
 
                 // set remaining payment
                 $remainingPayment = $rawDataFixPrice - $currentChanges->amount;
-                $rawData['remainingPayment'] = 'Rp'.number_format(num: $remainingPayment, decimal_separator: ',');
+                $rawData['remainingPayment'] = 'Rp' . number_format(num: $remainingPayment, decimal_separator: ',');
 
                 // update latest transaction item if transactions exists
                 if (count($transactions) > 0) {
                     $lastTransaction = end($transactions);
-                    $lastTransaction['payment'] = 'Rp'.number_format(num: $currentChanges->amount, decimal_separator: ',');
+                    $lastTransaction['payment'] = 'Rp' . number_format(num: $currentChanges->amount, decimal_separator: ',');
 
                     // replace old latest transaction with new one
                     $transactions[count($transactions) - 1] = $lastTransaction;
@@ -487,7 +492,7 @@ class InvoiceService
         try {
             $invoice = $this->repo->show(
                 uid: $invoiceUid,
-                select: 'id,uid,parent_number,project_deal_id,status',
+                select: 'id,uid,parent_number,project_deal_id,status,number',
                 relation: [
                     'projectDeal:id,name',
                 ]
@@ -505,6 +510,11 @@ class InvoiceService
             $this->repo->delete(invoiceUid: $invoiceUid);
 
             InvoiceHasBeenDeletedJob::dispatch($parentNumber, $projectName, $user);
+
+            activity()->performedOn($invoice->projectDeal)
+                ->causedBy($user)
+                ->useLog('Invoice Deleted')
+                ->log('Invoice ' . $invoice->number . ' has been deleted');
 
             return generalResponse(
                 __('notification.successDeleteInvoice'),
@@ -636,6 +646,10 @@ class InvoiceService
 
         $filename = "Inv {$invoiceNumber} - {$projectDeal->mainInvoice->projectDeal->customer->name} - {$projectDeal->mainInvoice->projectDeal->project_date}.pdf";
 
+        activity()->performedOn($projectDeal)
+            ->useLog('General Invoice Downloaded')
+            ->log('General invoice has been downloaded');
+
         return $pdf->download(filename: $filename);
     }
 
@@ -713,7 +727,7 @@ class InvoiceService
                 'amount' => $payload['amount'] ?? null,
                 'paymentDate' => $payload['paymentDate'] ?? null,
                 'invoiceUid' => $payload['invoiceUid'] ?? null,
-            ])->filter(fn ($value) => ! is_null($value))->toArray();
+            ])->filter(fn($value) => ! is_null($value))->toArray();
 
             $url = route('invoice.download.type', array_merge(['type' => $type], $query));
 
@@ -770,11 +784,11 @@ class InvoiceService
             $rawData['invoiceNumber'] = $invoiceNumber;
         }
 
-        $rawData['payment'] = 'Rp'.number_format(num: $amount, decimal_separator: ',');
+        $rawData['payment'] = 'Rp' . number_format(num: $amount, decimal_separator: ',');
 
         // override date
         $rawData['paymentDate'] = date('d F Y', strtotime($payload['paymentDate']));
-        $rawData['paymentDue'] = date('d F Y', strtotime($payload['paymentDate'].' +7 days'));
+        $rawData['paymentDue'] = date('d F Y', strtotime($payload['paymentDate'] . ' +7 days'));
 
         // define down payment status
         $rawData['isDownPayment'] = $currentInvoice->is_down_payment;
@@ -790,6 +804,10 @@ class InvoiceService
             ]);
 
         $filename = "Inv {$invoiceNumber} - {$projectDeal->mainInvoice->projectDeal->customer->name} - {$projectDeal->mainInvoice->projectDeal->project_date}.pdf";
+
+        activity()->performedOn($projectDeal)
+            ->useLog('Collection Invoice Downloaded')
+            ->log('Collection invoice has been downloaded');
 
         return $pdf->download(filename: $filename);
     }
@@ -836,10 +854,10 @@ class InvoiceService
         $rawData['currentInvoice'] = $currentInvoice;
         // set the real payment date
         $rawData['invoiceDate'] = date('d F Y', strtotime($currentInvoice->payment_date));
-        $rawData['paymentDue'] = date('d F Y', strtotime($currentInvoice->payment_date.' +7 days'));
+        $rawData['paymentDue'] = date('d F Y', strtotime($currentInvoice->payment_date . ' +7 days'));
         $rawData['paymentDate'] = date('d F Y', strtotime($currentInvoice->transaction->transaction_date));
 
-        $rawData['payment'] = 'Rp'.number_format(num: $currentInvoice->paid_amount, decimal_separator: ',');
+        $rawData['payment'] = 'Rp' . number_format(num: $currentInvoice->paid_amount, decimal_separator: ',');
 
         $pdf = Pdf::loadView('invoices.proofOfPaymentInvoice', $rawData)
             ->setPaper('A4')
@@ -852,6 +870,10 @@ class InvoiceService
             ]);
 
         $filename = "Inv {$invoiceNumber} - {$projectDeal->mainInvoice->projectDeal->customer->name} - {$projectDeal->mainInvoice->projectDeal->project_date}.pdf";
+
+        activity()->performedOn($projectDeal)
+            ->useLog('Proof of Payment Downloaded')
+            ->log('Proof of payment has been downloaded');
 
         return $pdf->download(filename: $filename);
     }
@@ -881,7 +903,7 @@ class InvoiceService
         $rawData['transactions'] = $projectDeal->transactions->map(function ($transaction) {
             return [
                 'transaction_date' => date('d F Y', strtotime($transaction->transaction_date)),
-                'payment' => 'Rp'.number_format(num: $transaction->payment_amount, decimal_separator: ','),
+                'payment' => 'Rp' . number_format(num: $transaction->payment_amount, decimal_separator: ','),
             ];
         })->toArray();
 
@@ -904,7 +926,7 @@ class InvoiceService
         $rawData['paymentDue'] = date('d F Y', strtotime($projectDeal->project_date));
 
         // define fix price, amount is take from finalQuotation relation
-        $rawData['fixPrice'] = 'Rp'.number_format(num: $projectDeal->finalQuotation->fix_price, decimal_separator: ',');
+        $rawData['fixPrice'] = 'Rp' . number_format(num: $projectDeal->finalQuotation->fix_price, decimal_separator: ',');
 
         $pdf = Pdf::loadView('invoices.historyInvoice', $rawData)
             ->setPaper('A4')
@@ -917,6 +939,10 @@ class InvoiceService
             ]);
 
         $filename = "Inv {$invoiceNumber} - {$projectDeal->mainInvoice->projectDeal->customer->name} - {$projectDeal->mainInvoice->projectDeal->project_date}.pdf";
+
+        activity()->performedOn($projectDeal)
+            ->useLog('History Invoice Downloaded')
+            ->log('History invoice has been downloaded');
 
         return $pdf->download(filename: $filename);
     }
@@ -936,8 +962,8 @@ class InvoiceService
             $user = Auth::user();
 
             $path = 'finance/report/';
-            $filename = 'finance_report_'.now().'.xlsx';
-            $filepath = $path.$filename;
+            $filename = 'finance_report_' . now() . '.xlsx';
+            $filepath = $path . $filename;
             $downloadPath = URL::signedRoute(
                 name: 'finance.download.export.financeReport',
                 parameters: [

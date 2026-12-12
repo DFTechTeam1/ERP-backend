@@ -78,9 +78,9 @@ class ProjectLeadRepository extends ProjectLeadInterface
      * @param string $uid
      * @param string $select
      * @param array $relation
-     * @return \Illuminate\Database\Eloquent\Collection
+     * @return \Illuminate\Database\Eloquent\Collection | ProjectLead
      */
-    public function show(string $uid, string $select = '*', array $relation = [], string $where = '')
+    public function show(string $uid, string $select = '*', array $relation = [], string $where = '', bool $lockForUpdate = false)
     {
         $query = $this->model->query();
 
@@ -94,6 +94,12 @@ class ProjectLeadRepository extends ProjectLeadInterface
 
         if ($relation) {
             $query->with($relation);
+        }
+
+        // Lock the row for the duration of the surrounding transaction so concurrent cell updates
+        // (which read-modify-write cell_options) cannot clobber each other.
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
         }
 
         $data = $query->first();
@@ -119,7 +125,7 @@ class ProjectLeadRepository extends ProjectLeadInterface
      * @param integer|string $id
      * @return \Illuminate\Database\Eloquent\Collection
      */
-    public function update(array $data, string $id = '', string $where = '')
+    public function update(array $data, string $id = '', string $where = '', bool $triggeredEvent = false)
     {
         $query = $this->model->query();
 
@@ -129,9 +135,12 @@ class ProjectLeadRepository extends ProjectLeadInterface
             $query->where('uid', $id);
         }
 
-        $query->update($data);
+        if ($triggeredEvent) {
+            $model = $query->first();
+            return $model->update($data);
+        }
 
-        return $query;
+        return $query->update($data);
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Actions\Finance;
 
 use App\Enums\Transaction\InvoiceStatus;
 use App\Services\GeneralService;
+use Illuminate\Support\Facades\Auth;
 use Lorisleiva\Actions\Concerns\AsAction;
 use Modules\Finance\Models\Invoice;
 use Modules\Production\Repository\ProjectDealRepository;
@@ -51,5 +52,9 @@ class CreateMasterInvoice
         ];
 
         Invoice::create($payload);
+
+        activity()->performedOn($projectDeal)
+            ->causedBy(Auth::user())
+            ->log('Master invoice has been created');
     }
 }

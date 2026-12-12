@@ -1003,6 +1003,11 @@ class ProjectController extends Controller
         return apiResponse($this->projectDealService->detailProjectDeal(projectDealUid: $projectDealUid));
     }
 
+    public function getProjectDealLogs(string $projectDealUid): JsonResponse
+    {
+        return apiResponse($this->projectDealService->getProjectDealLogs($projectDealUid));
+    }
+
     /**
      * Delete current project deal
      *

@@ -137,6 +137,7 @@ Route::middleware(['auth.session'])
         Route::get('project/initProjectCount', [ProjectController::class, 'initProjectCount']);
         Route::get('project/deals/{projectDealUid}', [ProjectController::class, 'detailProjectDeal']);
         Route::put('project/deals/{projectDealUid}', [ProjectController::class, 'updateProjectDeal']);
+        Route::get('project/deals/{projectDealUid}/logs', [ProjectController::class, 'getProjectDealLogs']);
         Route::post('project/deals/{projectDealUid}/cancel', [ProjectController::class, 'cancelProjectDeal'])->name('project-deal.cancel');
         Route::post('project/deals/{projectDealUid}/refund', [ProjectController::class, 'storeRefund'])->name('project-deal.refund')
             ->middleware(PermissionCheck::class . ':create_refund');
@@ -345,6 +346,7 @@ Route::middleware(['auth.session'])
 
         // Project leads
         Route::post('project-leads/{projectLeadUid}/cancel', [ProjectLeadController::class, 'cancel']);
+        Route::post('project-leads/update-column/{projectLeadUid}', [ProjectLeadController::class, 'store']);
 
         Route::get('project/deal/w/approve/{projectDetailChangesUid}', [ProjectController::class, 'approveChangesProjectDeal']);
         Route::get('project/deal/w/reject/{projectDetailChangesUid}', [ProjectController::class, 'rejectChangesProjectDeal']);

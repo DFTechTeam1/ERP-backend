@@ -252,6 +252,7 @@ return [
     'documentTypeAlreadyUsedInTemplate' => 'Document type is already in used in master document',
     'projectLeadHasBeenCanclled' => 'Project lead has been cancelled successfully',
     'projectLeadNotFound' => 'Project lead not found',
+    'projectLeadColumnUpdated' => 'Project lead updated successfully',
     'projectLeadAlreadyHaveRelation' => 'Project lead already have relation with project deal or production event',
     'projectLeadHaveBeenPast' => 'Project lead has been passed',
     'projectLeadAlreadyCancelled' => 'Project lead already cancelled',

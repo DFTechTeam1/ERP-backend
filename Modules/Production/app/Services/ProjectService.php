@@ -9954,6 +9954,14 @@ class ProjectService
                 })->toArray()
             );
 
+            // Write log
+            if (count($payload['marketing_id']) > 0) {
+                activity()->performedOn($project)
+                    ->useLog('Marketing Assigned')
+                    ->causedBy($user)
+                    ->log(count($payload['marketing_id']) . " will responsible for Project {$project->name}");
+            }
+
             // insert quotations
             $payload['quotation']['project_deal_id'] = $project->id;
             $payload['quotation']['is_include_accomodation'] = $payload['with_accommodation'];
@@ -9975,6 +9983,12 @@ class ProjectService
 
                 // gerenrate invoice master
                 CreateMasterInvoice::run(projectDealId: $project->id);
+
+                // Master invoice created detail log
+                activity()->performedOn($project)
+                    ->useLog('Invoice Created')
+                    ->causedBy($user)
+                    ->log('Master invoice has been generated for project ' . $project->name);
 
                 ProjectHasBeenFinal::dispatch($project->id)->afterCommit();
             } else {
@@ -9999,6 +10013,8 @@ class ProjectService
                     }
                 }
             }
+
+            // write activity log
 
             DB::commit();
 

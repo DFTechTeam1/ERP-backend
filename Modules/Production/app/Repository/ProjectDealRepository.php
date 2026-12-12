@@ -147,7 +147,6 @@ class ProjectDealRepository extends ProjectDealInterface
     /**
      * Store Data
      *
-     * @return \Illuminate\Database\Eloquent\Collection
      */
     public function store(array $data)
     {
