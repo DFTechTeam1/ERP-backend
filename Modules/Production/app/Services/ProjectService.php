@@ -6234,8 +6234,8 @@ class ProjectService
         $currentTaskData = $this->taskRepo->show($taskUid, 'id,current_pics,current_board,project_board_id,is_pool_type');
         $currentPics = json_decode($currentTaskData->current_pics, true) ?? [];
         $currentPicIds = [];
-        foreach ($currentPics as $currentPic) {
-            $employee = $this->employeeRepo->show('dummy', 'id,uid', [], 'id = ' . $currentPic);
+        foreach ($currentPics as $currentPicId) {
+            $employee = $this->employeeRepo->show('dummy', 'id,uid', [], 'id = ' . $currentPicId);
             $currentPicIds[] = $employee->id;
         }
 
