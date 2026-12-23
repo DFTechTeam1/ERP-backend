@@ -6234,8 +6234,8 @@ class ProjectService
         $currentTaskData = $this->taskRepo->show($taskUid, 'id,current_pics,current_board,project_board_id,is_pool_type');
         $currentPics = json_decode($currentTaskData->current_pics, true) ?? [];
         $currentPicIds = [];
-        foreach ($currentPics as $currentPic) {
-            $employee = $this->employeeRepo->show('dummy', 'id,uid', [], 'id = ' . $currentPic);
+        foreach ($currentPics as $currentPicId) {
+            $employee = $this->employeeRepo->show('dummy', 'id,uid', [], 'id = ' . $currentPicId);
             $currentPicIds[] = $employee->id;
         }
 
@@ -8373,6 +8373,7 @@ class ProjectService
                 ->with([
                     'employee' => function ($query) use ($projectId) {
                         $query->selectRaw('id,name,uid,employee_id')
+                            ->whereNot('status', Status::Inactive->value)
                             ->with([
                                 'songTasks' => function ($taskQuery) use ($projectId) {
                                     $taskQuery->selectRaw('id,project_song_list_id,employee_id,project_id,status')
@@ -9954,6 +9955,14 @@ class ProjectService
                 })->toArray()
             );
 
+            // Write log
+            if (count($payload['marketing_id']) > 0) {
+                activity()->performedOn($project)
+                    ->useLog('Marketing Assigned')
+                    ->causedBy($user)
+                    ->log(count($payload['marketing_id']) . " will responsible for Project {$project->name}");
+            }
+
             // insert quotations
             $payload['quotation']['project_deal_id'] = $project->id;
             $payload['quotation']['is_include_accomodation'] = $payload['with_accommodation'];
@@ -9975,6 +9984,12 @@ class ProjectService
 
                 // gerenrate invoice master
                 CreateMasterInvoice::run(projectDealId: $project->id);
+
+                // Master invoice created detail log
+                activity()->performedOn($project)
+                    ->useLog('Invoice Created')
+                    ->causedBy($user)
+                    ->log('Master invoice has been generated for project ' . $project->name);
 
                 ProjectHasBeenFinal::dispatch($project->id)->afterCommit();
             } else {
@@ -9999,6 +10014,8 @@ class ProjectService
                     }
                 }
             }
+
+            // write activity log
 
             DB::commit();
 

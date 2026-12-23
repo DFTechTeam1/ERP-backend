@@ -13,7 +13,9 @@ use App\Enums\Production\ProjectStatus;
 use App\Enums\Transaction\InvoiceStatus;
 use App\Models\User;
 use App\Services\GeneralService;
+use App\Traits\LogDescriptionDefiner;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -30,12 +32,30 @@ use Modules\Finance\Models\ProjectDealPriceChange;
 use Modules\Finance\Models\ProjectDealRefund;
 use Modules\Finance\Models\Transaction;
 use Modules\Production\Database\Factories\ProjectDealFactory;
+use Modules\Production\Observers\ProjectDealObserver;
+use Spatie\Activitylog\Contracts\Activity;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 // use Modules\Production\Database\Factories\ProjectDealFactory;
 
+#[ObservedBy(ProjectDealObserver::class)]
 class ProjectDeal extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, LogsActivity, LogDescriptionDefiner;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('Finance:ProjectDeal')
+            ->setDescriptionForEvent(fn(string $eventName) => $this->getDescription($eventName))
+            ->logOnlyDirty();
+    }
+
+    public function beforeActivityLogged(Activity $activity, string $eventName)
+    {
+        $activity->properties = ['tes' => 'oke'];
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -76,27 +96,6 @@ class ProjectDeal extends Model
         'deleted_at',
         'is_have_interactive_element',
     ];
-
-    protected static function booted(): void
-    {
-        static::creating(function (ProjectDeal $projectDeal) {
-            // get current identifier number from cache
-            $currentIdentifier = (new GeneralService)->generateDealIdentifierNumber();
-            $projectDeal->identifier_number = $currentIdentifier;
-
-            // increase value of the identifier number
-            (new GeneralService)->clearCache(cacheId: CacheKey::ProjectDealIdentifierNumber->value);
-            $nextIdentifier = (int) $currentIdentifier + 1;
-            // convert to sequence number
-            $lengthOfSentence = strlen($nextIdentifier) < 4 ? 4 : strlen($nextIdentifier) + 1;
-            $nextIdentifier = (new GeneralService)->generateSequenceNumber(number: $nextIdentifier, length: $lengthOfSentence);
-            (new GeneralService)->storeCache(key: CacheKey::ProjectDealIdentifierNumber->value, value: $nextIdentifier, isForever: true);
-        });
-
-        static::deleted(function (ProjectDeal $projectDeal) {
-            // identifier number will no be reset even when event has been deleted
-        });
-    }
 
     protected static function newFactory(): ProjectDealFactory
     {
@@ -391,6 +390,17 @@ class ProjectDeal extends Model
         }
 
         return $formatPrice ? 'Rp' . number_format(num: $output, decimal_separator: ',') : floatval($output);
+    }
+
+    public function getPaidAmount(): float|string
+    {
+        $output = 0;
+
+        if ($this->loadMissing('transactions')) {
+            $output = $this->transactions->pluck('payment_amount')->sum();
+        }
+
+        return 'Rp' . number_format($output, decimal_separator: ',');
     }
 
     /**

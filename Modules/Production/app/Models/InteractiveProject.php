@@ -4,6 +4,7 @@ namespace Modules\Production\Models;
 
 use App\Enums\Interactive\InteractiveProjectStatus;
 use App\Enums\Production\ProjectStatus;
+use App\Traits\LogDescriptionDefiner;
 use App\Traits\ModelObserver;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,12 +12,22 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Production\Database\Factories\InteractiveProjectFactory;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 // use Modules\Production\Database\Factories\InteractiveProjectFactory;
 
 class InteractiveProject extends Model
 {
-    use HasFactory, ModelObserver;
+    use HasFactory, ModelObserver, LogsActivity, LogDescriptionDefiner;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('Production:InteractiveProject')
+            ->setDescriptionForEvent(fn(string $eventName) => $this->getDescription($eventName))
+            ->logOnlyDirty();
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -57,8 +68,8 @@ class InteractiveProject extends Model
     public function ledDetail(): Attribute
     {
         return Attribute::make(
-            get: fn ($value) => $value ? json_decode($value, true) : null,
-            set: fn ($value) => $value ? json_encode($value) : null
+            get: fn($value) => $value ? json_decode($value, true) : null,
+            set: fn($value) => $value ? json_encode($value) : null
         );
     }
 

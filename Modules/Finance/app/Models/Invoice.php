@@ -14,12 +14,25 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Modules\Finance\Database\Factories\InvoiceFactory;
 use Modules\Production\Models\Customer;
 use Modules\Production\Models\ProjectDeal;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Modules\Finance\Observers\InvoiceObserver;
+use Spatie\Activitylog\LogOptions;
+use Override;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 // use Modules\Finance\Database\Factories\InvoiceFactory;
 
+// [ObservedBy(InvoiceObserver::class)]
 class Invoice extends Model
 {
-    use HasFactory, ModelObserver;
+    use HasFactory, ModelObserver, LogsActivity;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('Finance:Invoice')
+            ->logOnlyDirty();
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -58,8 +71,8 @@ class Invoice extends Model
     protected function rawData(): Attribute
     {
         return Attribute::make(
-            get: fn ($value) => $value ? json_decode($value, true) : [],
-            set: fn ($value) => $value ? json_encode($value) : null
+            get: fn($value) => $value ? json_decode($value, true) : [],
+            set: fn($value) => $value ? json_encode($value) : null
         );
     }
 

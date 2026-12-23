@@ -5,18 +5,23 @@ namespace Modules\Production\Models;
 use App\Enums\Production\EventType;
 use App\Enums\Production\ProjectLeadStatus;
 use App\Models\User;
+use App\Traits\LogDescriptionDefiner;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Company\Models\City;
+use Modules\Company\Models\ProjectClass;
 use Modules\Hrd\Models\Employee;
 use Modules\Production\Database\Factories\ProjectLeadFactory;
+use Modules\Production\Observers\ProjectLeadObserver;
 
+#[ObservedBy(ProjectLeadObserver::class)]
 class ProjectLead extends Model
 {
-    use HasFactory;
+    use HasFactory, LogDescriptionDefiner;
 
     /**
      * The attributes that are mass assignable.
@@ -63,8 +68,8 @@ class ProjectLead extends Model
     public function picId(): Attribute
     {
         return Attribute::make(
-            get: fn ($value) => $value ? json_decode($value, true) : [],
-            set: fn ($value) => $value ? json_encode($value) : null
+            get: fn($value) => $value ? json_decode($value, true) : [],
+            set: fn($value) => $value ? json_encode($value) : null
         );
     }
 
@@ -76,6 +81,11 @@ class ProjectLead extends Model
     public function followUps(): HasMany
     {
         return $this->hasMany(ProjectLeadFollowUp::class, 'project_lead_id');
+    }
+
+    public function projectClass(): BelongsTo
+    {
+        return $this->belongsTo(ProjectClass::class, 'project_class_id');
     }
 
     public function projectDeal(): BelongsTo

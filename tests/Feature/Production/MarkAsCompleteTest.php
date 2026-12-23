@@ -185,6 +185,32 @@ describe('normal completion', function () {
         ]);
         Queue::assertNotPushed(TaskIsCompleteJob::class);
     });
+
+    it('completes a task whose current_pics is null without an empty IN () SQL error', function () {
+        ['project' => $project, 'task' => $task, 'worker' => $worker] = macCompletableTask();
+
+        // Reproduce the real-world state: the task is OnProgress and has a PIC row, but its
+        // current_pics JSON column is NULL (never claimed / force-completed). Pre-fix this made
+        // MarkAsComplete build `id IN ()` and throw SQLSTATE[42000] 1064.
+        $task->update(['current_pics' => null]);
+
+        MarkAsComplete::run($project->uid, $task->uid, null, false);
+
+        // The task still finalises: marked Completed and returned to the pool.
+        assertDatabaseHas('project_tasks', [
+            'id' => $task->id,
+            'status' => TaskStatus::Completed->value,
+            'is_pool_task' => true,
+            'end_date' => null,
+        ]);
+
+        // With no current PIC there is no work-state snapshot to score.
+        assertDatabaseCount('project_task_duration_histories', 0);
+        assertDatabaseMissing('employee_task_states', [
+            'project_task_id' => $task->id,
+            'employee_id' => $worker->id,
+        ]);
+    });
 });
 
 describe('excluded task completion', function () {

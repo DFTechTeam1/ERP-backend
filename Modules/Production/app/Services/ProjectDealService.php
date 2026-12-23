@@ -6,6 +6,8 @@ use App\Actions\CopyDealToProject;
 use App\Actions\CreateInteractiveProject;
 use App\Actions\CreateQuotation;
 use App\Actions\Finance\CreateMasterInvoice;
+use App\Data\Production\Deal\Logs\ListLogData;
+use App\Data\Production\Deal\Logs\LogActorData;
 use App\Data\Production\Lead\DealChange\ListDealChangesData;
 use App\Data\Production\Lead\PriceChanges\ListPriceChangesData;
 use App\Enums\Cache\CacheKey;
@@ -61,6 +63,8 @@ use Modules\Production\Repository\ProjectDealRepository;
 use Modules\Production\Repository\ProjectLeadRepository;
 use Modules\Production\Repository\ProjectQuotationRepository;
 use Modules\Production\Repository\ProjectRepository;
+use Spatie\Activitylog\Contracts\Activity;
+use Spatie\Activitylog\Models\Activity as ModelsActivity;
 
 class ProjectDealService
 {
@@ -755,6 +759,8 @@ class ProjectDealService
         DB::beginTransaction();
         try {
             $projectDealId = Crypt::decryptString($projectDealId);
+            $projectDeal = $this->repo->show(uid: '', where: "id = '{$projectDealId}'", select: 'id,name,project_date,status');
+            $currentStatus = $projectDeal->status;
 
             $payload = [
                 'status' => $type === 'publish' ? ProjectDealStatus::Temporary->value : ProjectDealStatus::Final->value,
@@ -767,6 +773,11 @@ class ProjectDealService
                 data: $payload,
                 id: $projectDealId,
             );
+
+            activity()->performedOn($projectDeal)
+                ->useLog('Status Changed')
+                ->causedBy(Auth::user())
+                ->log("Project {$projectDeal->name} status changed from {$currentStatus->label()} to " . ProjectDealStatus::from($payload['status'])->label());
 
             if ($type === 'publish_final') {
                 // update quotation to final
@@ -792,6 +803,11 @@ class ProjectDealService
 
                 $project = CopyDealToProject::run($detail, $this->generalService, $detail->is_have_interactive_element);
 
+                activity()->performedOn($projectDeal)
+                    ->useLog('Production Project Created')
+                    ->causedBy(Auth::user())
+                    ->log('Project has been created after ' . $projectDeal->name . ' has been publish to final');
+
                 // create interactive project if needed
                 if ($detail->interactive_area) {
                     CreateInteractiveProject::run($project->id, [
@@ -810,7 +826,7 @@ class ProjectDealService
             DB::commit();
 
             // call NAS service
-            if (config('app.env') !== 'testing') {
+            if (config('app.env') !== 'testing' && $project) {
                 $this->nasFolderCreationService->sendRequest(
                     payload: [
                         'project_id' => $project->id,
@@ -936,6 +952,37 @@ class ProjectDealService
         }
     }
 
+    public function getProjectDealLogs(string $projectDealUid): array
+    {
+        try {
+            $projectDealUidRaw = Crypt::decryptString($projectDealUid);
+            $projectDeal = $this->repo->show(uid: $projectDealUidRaw, select: 'id');
+
+            $activities = ModelsActivity::forSubject($projectDeal)->get()->map(function ($item) {
+                return new ListLogData(
+                    id: $item->id,
+                    action: $item->event,
+                    title: $item->log_name,
+                    description: $item->description,
+                    actor: $item->causer ? new LogActorData(
+                        id: $item->causer->id,
+                        name: $item->causer->email,
+                        role: ''
+                    ) : null,
+                    created_at: $item->created_at,
+                    change: null
+                );
+            })->toArray();
+
+            return generalResponse(
+                message: "Success",
+                data: $activities
+            );
+        } catch (\Throwable $th) {
+            return errorResponse($th);
+        }
+    }
+
     /**
      * Get detail of project deal
      *
@@ -970,6 +1017,7 @@ class ProjectDealService
                     'quotations.items.item:id,name',
                     'latestQuotation',
                     'activeInteractiveRequest',
+                    'activeProjectDealPriceChange',
                     'finalQuotation',
                     'interactiveRequests',
                     'customer:id,name,phone,email',
@@ -1231,6 +1279,16 @@ class ProjectDealService
 
             $isFinal = $data->isFinal();
 
+            $isHaveRequestPriceChanges = $data->activeProjectDealPriceChange ? true : false;
+            if ($isHaveRequestPriceChanges) {
+                $status = __('notification.waitingForApproval');
+                $statusColor = 'grey-darken-2';
+                $statusIcon = '';
+            } else {
+                $status = $data->status->label();
+                $statusColor = $data->status->color();
+                $statusIcon = $data->status->icon();
+            }
             $output = [
                 'customer' => [
                     'name' => $data->customer->name,
@@ -1247,6 +1305,9 @@ class ProjectDealService
                 'remaining_payment_raw' => $data->getRemainingPayment(),
                 'latest_quotation_id' => $finalQuotation->count() > 0 ? $finalQuotation['quotation_id'] : Crypt::encryptString($data->latestQuotation->quotation_id),
                 'is_final' => $isFinal,
+                'status_project' => $status,
+                'status_project_color' => $statusColor,
+                'status_project_icon' => $statusIcon,
                 'can_add_more_quotation' => ! $isFinal && $data->status != ProjectDealStatus::Canceled,
                 'is_cancel' => $data->status == ProjectDealStatus::Canceled ? true : false,
                 'cancel_reason' => __('notification.eventHasBeenCancelBecause', ['reason' => $data->cancel_reason]),
@@ -1258,7 +1319,9 @@ class ProjectDealService
                 'fix_price' => $finalQuotation->count() > 0 ? $finalQuotation->fix_price : $data->latestQuotation->fix_price,
                 'remaining_price' => $data->getRemainingPayment(),
                 'invoices' => $invoiceList,
+                'paid_amount' => $data->getPaidAmount(),
                 'general_invoice_url' => $generalInvoiceUrl,
+                'can_access_log' => $user->can('access_project_deal_log')
             ];
 
             return generalResponse(
@@ -1365,7 +1428,7 @@ class ProjectDealService
         DB::beginTransaction();
         try {
             $projectDealId = Crypt::decryptString($projectDealUid);
-            $projectDeal = $this->repo->show(uid: 'id', select: 'id,status', where: "id = {$projectDealId}");
+            $projectDeal = $this->repo->show(uid: 'id', select: 'id,status', where: "id = {$projectDealId}", relation: ['projectLead:id,project_deal_id']);
 
             if (! $projectDeal) {
                 return errorResponse(message: __('notification.eventCannotBeCancel'));
@@ -1375,7 +1438,8 @@ class ProjectDealService
                 return errorResponse(message: __('notification.finalEventCannotBeCancel'));
             }
 
-            $userId = Auth::id();
+            $user = Auth::user();
+            $userId = $user->id;
             $cancelAt = Carbon::now();
 
             $this->repo->update(data: [
@@ -1396,6 +1460,19 @@ class ProjectDealService
             );
 
             ProjectDealCanceledJob::dispatch($projectDealId)->afterCommit();
+
+            // activity log
+            activity()->performedOn($projectDeal)
+                ->useLog('Project Cancelled')
+                ->causedBy($user)
+                ->log("Project has been cancel because of '" . $payload['reason'] . "'");
+
+            if ($projectDeal->projectLead) {
+                activity()->performedOn($projectDeal->projectLead)
+                    ->useLog('Project Cancelled')
+                    ->causedBy($user)
+                    ->log('Project lead was invalid because project deal has been cancelled');
+            }
 
             DB::commit();
 

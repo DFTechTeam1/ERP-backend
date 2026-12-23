@@ -3,6 +3,7 @@
 namespace Modules\Production\Http\Controllers;
 
 use App\Data\Production\Lead\CancelLeadData;
+use App\Data\Production\Lead\UpdateLeadColumnData;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,13 +38,15 @@ class ProjectLeadController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Update a single cell/column of a project lead row.
+     *
+     * @param UpdateLeadColumnData $request
+     * @param string $projectLeadUid
+     * @return JsonResponse
      */
-    public function store(Request $request)
+    public function store(UpdateLeadColumnData $request, string $projectLeadUid): JsonResponse
     {
-        //
-
-        return response()->json([]);
+        return apiResponse($this->service->store($request, $projectLeadUid));
     }
 
     /**
