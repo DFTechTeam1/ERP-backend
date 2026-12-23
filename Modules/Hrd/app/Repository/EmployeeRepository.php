@@ -2,11 +2,14 @@
 
 namespace Modules\Hrd\Repository;
 
+use App\Data\Hrd\Resign\ActiveTaskListData;
 use App\Enums\Hrd\Signature\GenerateDocument\AssignTo;
+use App\Enums\Production\TaskStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Hrd\Models\Employee;
 use Modules\Hrd\Repository\Interface\EmployeeInterface;
+use Modules\Production\Models\ProjectTask;
 
 class EmployeeRepository extends EmployeeInterface
 {
@@ -245,5 +248,36 @@ class EmployeeRepository extends EmployeeInterface
         }
 
         return $query->get();
+    }
+
+    public function getActiveTask(string $employeeUid): array
+    {
+        $employee = Employee::select('id')
+            ->where('uid', $employeeUid)
+            ->first();
+
+        $tasks = ProjectTask::select(['id', 'uid', 'project_id', 'status', 'name', 'project_board_id', 'end_date'])
+            ->where('status', TaskStatus::OnProgress->value)
+            ->with([
+                'project:id,uid,name',
+                'board:id,name'
+            ])
+            ->whereHas('pics', function ($query)  use ($employee) {
+                $query->where('employee_id', $employee->id);
+            })
+            ->get()
+            ->map(function ($task) {
+                return new ActiveTaskListData(
+                    id: $task->uid,
+                    name: $task->name,
+                    board: $task->board->name,
+                    project: $task->project->name,
+                    status: $task->task_status,
+                    status_color: $task->task_status_color,
+                    due_date: $task->end_date ? date('d F Y', strtotime($task->end_date)) : '-',
+                );
+            })->all();
+
+        return $tasks;
     }
 }

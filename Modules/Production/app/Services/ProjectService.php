@@ -8373,6 +8373,7 @@ class ProjectService
                 ->with([
                     'employee' => function ($query) use ($projectId) {
                         $query->selectRaw('id,name,uid,employee_id')
+                            ->whereNot('status', Status::Inactive->value)
                             ->with([
                                 'songTasks' => function ($taskQuery) use ($projectId) {
                                     $taskQuery->selectRaw('id,project_song_list_id,employee_id,project_id,status')

@@ -12,6 +12,7 @@ use App\Enums\Employee\ProbationStatus;
 use App\Enums\Employee\Religion;
 use App\Enums\Employee\SalaryType;
 use App\Enums\Employee\Status;
+use App\Enums\ErrorCode\ApiErrorCode;
 use App\Enums\ErrorCode\Code;
 use App\Enums\Production\TaskPicStatus;
 use App\Enums\Production\TaskStatus;
@@ -44,6 +45,7 @@ use Modules\Company\Models\PositionBackup;
 use Modules\Company\Notifications\ResignationNotification;
 use Modules\Company\Repository\JobLevelRepository;
 use Modules\Company\Repository\PositionRepository;
+use Modules\Hrd\Actions\CompleteOngoingTasksOnResign;
 use Modules\Hrd\Data\Employee\BulkSyncEmployeeData;
 use Modules\Hrd\Data\Employee\EmployeeChangeSyncData;
 use Modules\Hrd\Data\Employee\LinkEmployeeData;
@@ -330,9 +332,9 @@ class EmployeeService
 
                 // $where = formatSearchConditions($search['filters'], $where);
 
-                $where = "name like '%{$search}%' and status != ".Status::Inactive->value.' and status != '.Status::Deleted->value;
+                $where = "name like '%{$search}%' and status != " . Status::Inactive->value . ' and status != ' . Status::Deleted->value;
             } else {
-                $where = 'status != '.Status::Deleted->value.' and status != '.Status::Inactive->value;
+                $where = 'status != ' . Status::Deleted->value . ' and status != ' . Status::Inactive->value;
             }
 
             $sort = 'name asc';
@@ -340,9 +342,9 @@ class EmployeeService
                 $sort = '';
                 foreach (request('sort') as $sortList) {
                     if ($sortList['field'] == 'name') {
-                        $sort = $sortList['field']." {$sortList['order']},";
+                        $sort = $sortList['field'] . " {$sortList['order']},";
                     } else {
-                        $sort .= ','.$sortList['field']." {$sortList['order']},";
+                        $sort .= ',' . $sortList['field'] . " {$sortList['order']},";
                     }
                 }
 
@@ -510,13 +512,13 @@ class EmployeeService
     public function export(array $payload): array
     {
         try {
-            $filename = 'employees_'.strtotime('now').'.xlsx';
-            Excel::store(new EmployeeExport($payload), 'employees/export/'.$filename, 'public');
+            $filename = 'employees_' . strtotime('now') . '.xlsx';
+            Excel::store(new EmployeeExport($payload), 'employees/export/' . $filename, 'public');
 
             return generalResponse(
                 message: 'Success',
                 data: [
-                    'link' => asset('storage/employees/export/'.$filename),
+                    'link' => asset('storage/employees/export/' . $filename),
                 ]
             );
         } catch (\Throwable $th) {
@@ -541,7 +543,7 @@ class EmployeeService
          */
         $idNumberLength = 3;
         $prefix = 'DF';
-        $numbering = $prefix.str_pad($count, $idNumberLength, 0, STR_PAD_LEFT);
+        $numbering = $prefix . str_pad($count, $idNumberLength, 0, STR_PAD_LEFT);
 
         return generalResponse(
             'success',
@@ -561,7 +563,7 @@ class EmployeeService
             Status::Deleted->value,
             Status::Inactive->value,
         ];
-        $where = "employee_id = '".$data['employee_id']."' AND status NOT IN (".implode(',', $notAllowed).')';
+        $where = "employee_id = '" . $data['employee_id'] . "' AND status NOT IN (" . implode(',', $notAllowed) . ')';
 
         if ($data['uid']) {
             $where .= " and uid != '{$data['uid']}'";
@@ -595,19 +597,19 @@ class EmployeeService
 
             $position = implode(',', $positionAsVJ);
 
-            $where = 'position_id IN ('.$position.') and status != '.Status::Inactive->value;
+            $where = 'position_id IN (' . $position . ') and status != ' . Status::Inactive->value;
 
             // add position project manager entertainment
             $projectManagerEntertainment = User::role(BaseRole::ProjectManagerEntertainment->value)->first();
             if ($projectManagerEntertainment) {
-                $where .= ' OR id = '.$projectManagerEntertainment->employee_id;
+                $where .= ' OR id = ' . $projectManagerEntertainment->employee_id;
             }
 
             $data = $this->repo->list('uid,name,id', $where)->toArray();
 
             $output = collect($data)->map(function ($employee) use ($project) {
                 // check the calendar
-                $calendar = $this->projectVjRepo->list('id,project_id', 'employee_id = '.$employee['id'], [
+                $calendar = $this->projectVjRepo->list('id,project_id', 'employee_id = ' . $employee['id'], [
                     'project:id,project_date',
                 ]);
                 $projectDate = [];
@@ -683,16 +685,15 @@ class EmployeeService
                     return "'{$item}'";
                 })->toArray();
 
-                $where = 'level_staff IN ('.implode(',', $splice).')';
+                $where = 'level_staff IN (' . implode(',', $splice) . ')';
             }
-
         }
 
         if (! empty(request('name'))) {
             if (empty($where)) {
-                $where = "lower(name) like '%".strtolower(request('name'))."%'";
+                $where = "lower(name) like '%" . strtolower(request('name')) . "%'";
             } else {
-                $where .= " and lower(name) like '%".strtolower(request('name'))."%'";
+                $where .= " and lower(name) like '%" . strtolower(request('name')) . "%'";
             }
         }
 
@@ -705,9 +706,9 @@ class EmployeeService
         }
 
         if (! empty($where)) {
-            $where .= ' and status != '.Status::Inactive->value;
+            $where .= ' and status != ' . Status::Inactive->value;
         } else {
-            $where = 'status != '.Status::Inactive->value;
+            $where = 'status != ' . Status::Inactive->value;
         }
 
         if (! empty(request('is_production'))) {
@@ -794,7 +795,7 @@ class EmployeeService
             // check email
             $checkUser = $this->userRepo->detail(
                 select: 'id',
-                where: "email = '".$user->email."'"
+                where: "email = '" . $user->email . "'"
             );
             if ($checkUser) {
                 DB::rollBack();
@@ -886,7 +887,7 @@ class EmployeeService
         $asPicProjects = $this->projectRepo->list('id,name,uid,project_date,created_at', '', [], [
             [
                 'relation' => 'personInCharges',
-                'query' => 'pic_id = '.$data->id,
+                'query' => 'pic_id = ' . $data->id,
             ],
         ]);
         $asPicProjects = collect((object) $asPicProjects)->map(function ($item) {
@@ -904,7 +905,7 @@ class EmployeeService
         $asPicTaskRaw = $this->taskRepo->list('id,project_id,name,created_at,start_working_at,uid,created_at', '', ['project:id,name,uid,project_date'], [
             [
                 'relation' => 'pics',
-                'query' => 'employee_id = '.$data->id,
+                'query' => 'employee_id = ' . $data->id,
             ],
         ])->groupBy('project_id')->all();
         $asPicTask = [];
@@ -949,7 +950,7 @@ class EmployeeService
         $data['boss_uid'] = null;
         $data['approval_line'] = null;
         if ($data->boss_id) {
-            $bossData = $this->repo->show('dummy', 'id,uid,name', [], 'id = '.$data->boss_id);
+            $bossData = $this->repo->show('dummy', 'id,uid,name', [], 'id = ' . $data->boss_id);
             $data['boss_uid'] = $bossData->uid;
             $data['approval_line'] = $bossData->name;
         }
@@ -958,7 +959,7 @@ class EmployeeService
         $jobLevel = $this->jobLevelRepo->show(
             uid: 0,
             select: 'id,uid',
-            where: 'id = '.$currentJobLevelId
+            where: 'id = ' . $currentJobLevelId
         );
         $data['job_level_uid'] = $jobLevel ? $jobLevel->uid : null;
 
@@ -1440,7 +1441,7 @@ class EmployeeService
             'status' => $employee->greatday_employment_status,
             'email' => $employee->email,
             'bankCode' => $bank['bank_name'] ?? null,
-        ], fn ($v) => $v !== null && $v !== '');
+        ], fn($v) => $v !== null && $v !== '');
     }
 
     /**
@@ -1515,7 +1516,7 @@ class EmployeeService
 
                 $this->repo->update([
                     'status' => Status::Deleted->value,
-                    'email' => $employee->email.'_deleted',
+                    'email' => $employee->email . '_deleted',
                 ], uid: $id);
             }
 
@@ -1559,9 +1560,9 @@ class EmployeeService
             })->toArray();
 
             $condition = implode("','", $projectManagerPosition);
-            $condition = "('".$condition."')";
+            $condition = "('" . $condition . "')";
 
-            $employees = $this->repo->list('id,name', 'position_id in '.$condition);
+            $employees = $this->repo->list('id,name', 'position_id in ' . $condition);
 
             $data = Cache::rememberForever('maximumProjectPerPM', function () use ($employees) {
                 return count($employees);
@@ -1591,14 +1592,14 @@ class EmployeeService
                 ->endOfMonth()
                 ->format('d');
 
-            $startDate = date('Y-m', strtotime(request('date'))).'-01';
-            $endDate = date('Y-m', strtotime(request('date'))).'-'.$endDateOfMonth;
+            $startDate = date('Y-m', strtotime(request('date'))) . '-01';
+            $endDate = date('Y-m', strtotime(request('date'))) . '-' . $endDateOfMonth;
 
             $relation = [
                 'projects' => function ($query) use ($startDate, $endDate) {
                     $query->selectRaw('id,pic_id,project_id')
                         ->whereHas('project', function ($q) use ($startDate, $endDate) {
-                            $q->whereRaw("project_date >= '".$startDate."' and project_date <= '".$endDate."'");
+                            $q->whereRaw("project_date >= '" . $startDate . "' and project_date <= '" . $endDate . "'");
                         });
                 },
             ];
@@ -1608,14 +1609,14 @@ class EmployeeService
 
         if ($positionAsProjectManager) {
             $positionCondition = implode("','", $positionAsProjectManager);
-            $positionCondition = "('".$positionCondition."')";
+            $positionCondition = "('" . $positionCondition . "')";
             $whereHas[] = [
                 'relation' => 'position',
-                'query' => 'uid IN '.$positionCondition,
+                'query' => 'uid IN ' . $positionCondition,
             ];
         }
 
-        $whereEmployee = 'status != '.Status::Inactive->value.' and status != '.Status::Deleted->value;
+        $whereEmployee = 'status != ' . Status::Inactive->value . ' and status != ' . Status::Deleted->value;
 
         $data = $this->repo->list(
             select: 'id, uid as value, name as title',
@@ -1629,7 +1630,7 @@ class EmployeeService
             $item['workload_on_date'] = 0;
             if (! empty($date)) {
                 $filter = collect($projects)->filter(function ($filter) use ($date, $month) {
-                    $dateStart = date('Y-m-d', strtotime($month.'-01'));
+                    $dateStart = date('Y-m-d', strtotime($month . '-01'));
 
                     return $filter == $date;
                 })->values();
@@ -1675,21 +1676,88 @@ class EmployeeService
         $response = $data['Fulltime Compile'];
 
         [
-            $nipKey, $nameKey, $nicknameKey, $companyKey, $jobNameKey, $levelKey, $statusKey, $joinDateKey, $startReviewProbationKey,
-            $probationStatusKey, $endProbationKey, $exitDate, $genderKey, $phoneKey, $emailKey, $educationKey, $schoolNameKey, $majorKey,
-            $graduationYearKey, $idNumberKey, $bankNameKey, $bankAccountKey, $accountHolderNameKey, $pobKey, $dobKey, $religionKey, $martialKey,
-            $addressKey, $postalCodeKey, $currentAddressKey, $bloodTypeKey, $contactNumberKey, $contactNameKey, $contactRelationKey, $placementKey, $referalKey, $bossIdKey] = [
-                2, 4, 5, 6, 7, 8, 9, 10, 11,
-                13, 14, 19, 20, 21, 22, 23, 24, 25,
-                26, 27, 33, 34, 35, 36, 37, 38, 39,
-                41, 42, 43, 44, 45, 46, 47, 49, 50, 51,
-            ];
+            $nipKey,
+            $nameKey,
+            $nicknameKey,
+            $companyKey,
+            $jobNameKey,
+            $levelKey,
+            $statusKey,
+            $joinDateKey,
+            $startReviewProbationKey,
+            $probationStatusKey,
+            $endProbationKey,
+            $exitDate,
+            $genderKey,
+            $phoneKey,
+            $emailKey,
+            $educationKey,
+            $schoolNameKey,
+            $majorKey,
+            $graduationYearKey,
+            $idNumberKey,
+            $bankNameKey,
+            $bankAccountKey,
+            $accountHolderNameKey,
+            $pobKey,
+            $dobKey,
+            $religionKey,
+            $martialKey,
+            $addressKey,
+            $postalCodeKey,
+            $currentAddressKey,
+            $bloodTypeKey,
+            $contactNumberKey,
+            $contactNameKey,
+            $contactRelationKey,
+            $placementKey,
+            $referalKey,
+            $bossIdKey
+        ] = [
+            2,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            13,
+            14,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            49,
+            50,
+            51,
+        ];
 
         $employees = [];
         foreach ($response as $key => $row) {
             $jobName = ltrim(rtrim($row[$jobNameKey]));
             $positionData = Position::select('id')
-                ->whereRaw("lower(name) = '".strtolower($jobName)."'")
+                ->whereRaw("lower(name) = '" . strtolower($jobName) . "'")
                 ->first();
 
             $employees[] = [
@@ -1811,10 +1879,10 @@ class EmployeeService
 
                 $employee['boss_id'] = null;
 
-                $check = $this->repo->show('dummy', 'id', [], "lower(employee_id) = '".strtolower($employee['employee_id'])."'");
+                $check = $this->repo->show('dummy', 'id', [], "lower(employee_id) = '" . strtolower($employee['employee_id']) . "'");
 
                 if ($check) {
-                    $this->repo->update(collect($employee)->except(['boss_id', 'wrong_format', 'wrong_data'])->toArray(), '', "lower(employee_id) = '".strtolower($employee['employee_id'])."'");
+                    $this->repo->update(collect($employee)->except(['boss_id', 'wrong_format', 'wrong_data'])->toArray(), '', "lower(employee_id) = '" . strtolower($employee['employee_id']) . "'");
                 } else {
                     $this->repo->store(collect($employee)->except(['boss_id', 'wrong_format', 'wrong_data'])->toArray());
                 }
@@ -1823,13 +1891,13 @@ class EmployeeService
             // handle boss id
             foreach ($response as $employee) {
                 if ($employee['boss_id']) {
-                    $bossId = $this->repo->show('dummy', 'id,employee_id', [], "lower(employee_id) = '".strtolower($employee['boss_id'])."'");
+                    $bossId = $this->repo->show('dummy', 'id,employee_id', [], "lower(employee_id) = '" . strtolower($employee['boss_id']) . "'");
 
                     if ($bossId) {
                         $this->repo->update(
                             ['boss_id' => $bossId->id],
                             'dummy',
-                            "lower(employee_id) = '".strtolower($employee['employee_id'])."'"
+                            "lower(employee_id) = '" . strtolower($employee['employee_id']) . "'"
                         );
                     }
                 }
@@ -1871,13 +1939,13 @@ class EmployeeService
                     )
                 ) {
                     $output[$key]['wrong_format'] = true;
-                    $message = 'global.'.snakeToCamel($requirement).'Required';
+                    $message = 'global.' . snakeToCamel($requirement) . 'Required';
                     array_push($wrong, trans($message));
                 }
 
                 if (! isset($employee[$requirement])) {
                     $output[$key]['wrong_format'] = true;
-                    $message = 'global.'.snakeToCamel($requirement).'Required';
+                    $message = 'global.' . snakeToCamel($requirement) . 'Required';
                     array_push($wrong, trans($message));
                 }
             }
@@ -2043,7 +2111,7 @@ class EmployeeService
      */
     public function initEmergency(string $employeeUid): array
     {
-        $data = $this->employeeEmergencyRepo->list('*', 'employee_id = '.getIdFromUid($employeeUid, new Employee));
+        $data = $this->employeeEmergencyRepo->list('*', 'employee_id = ' . getIdFromUid($employeeUid, new Employee));
 
         $output = collect((object) $data)->map(function ($item) {
             return [
@@ -2291,11 +2359,11 @@ class EmployeeService
                         'query' => "employee_id = {$employee->id}",
                     ],
                 ],
-                where: 'status = '.TaskStatus::OnProgress->value
+                where: 'status = ' . TaskStatus::OnProgress->value
             );
 
             if ($tasks->isNotEmpty()) {
-                return errorResponse(message: __('notification.employeeHasOngoingTasks'));
+                return errorResponse(message: __('notification.employeeHasOngoingTasks'), errorCode: ApiErrorCode::FORBIDDEN_TASK_ACTIVE);
             }
 
             // Check if current employee already has a resignation record
@@ -2305,7 +2373,7 @@ class EmployeeService
                 where: "employee_id = {$employee->id}"
             );
 
-            if ($check) {
+            if ($check && $employee->status == Status::Inactive->value) {
                 return errorResponse(message: __('notification.employeeAlreadyHasResignationRecord'));
             }
 
@@ -2382,7 +2450,7 @@ class EmployeeService
             );
 
             if ($response->failed()) {
-                throw new \RuntimeException('Greatday responded with status '.$response->status().': '.$response->body());
+                throw new \RuntimeException('Greatday responded with status ' . $response->status() . ': ' . $response->body());
             }
 
             $this->notifyDeveloperResignResult($employee, true);
@@ -2410,6 +2478,53 @@ class EmployeeService
             employeeEmail: $employee->email,
             errorMessage: $errorMessage,
         ));
+    }
+
+    public function getEmployeeActiveTask(string $employeeUid): array
+    {
+        try {
+            return generalResponse(
+                message: "Success",
+                data: $this->repo->getActiveTask($employeeUid)
+            );
+        } catch (\Throwable $th) {
+            return errorResponse($th);
+        }
+    }
+
+    /**
+     * Complete the employee's ongoing (OnProgress) tasks as a shortcut before resigning them.
+     *
+     * Those tasks otherwise block mainResignLogic(). Each is completed through the normal
+     * MarkAsComplete pipeline (quietly) and an explicit "completed on resignation" record is left
+     * on the task log. Returns a summary of how many tasks were completed.
+     *
+     * @return array<string, mixed>
+     */
+    public function completeOngoingTasksBeforeResign(string $employeeUid): array
+    {
+        DB::beginTransaction();
+        try {
+            $employee = $this->repo->show(uid: $employeeUid, select: 'id,uid,name');
+
+            if (! $employee) {
+                return errorResponse(message: __('notification.employeeNotFound'));
+            }
+
+            $summary = CompleteOngoingTasksOnResign::run($employee->id, $employee->name);
+
+            DB::commit();
+
+            return generalResponse(
+                __('notification.ongoingTasksCompleted', ['count' => $summary['completed_count']]),
+                false,
+                $summary,
+            );
+        } catch (\Throwable $th) {
+            DB::rollBack();
+
+            return errorResponse($th);
+        }
     }
 
     /**
@@ -2476,7 +2591,7 @@ class EmployeeService
                         $table[] = [
                             'title' => Status::generateLabel($status),
                             'value' => $totalPerStatus,
-                            'valuePercentage' => number_format(num: $percentage, decimals: 0).'%',
+                            'valuePercentage' => number_format(num: $percentage, decimals: 0) . '%',
                             'color' => Status::generateChartColor($status),
                             'type' => 'body',
                         ];
@@ -2683,7 +2798,7 @@ class EmployeeService
                         $table[] = [
                             'title' => $jobLevel->name,
                             'value' => $numberOfJob,
-                            'valuePercentage' => number_format($numberOfJob / $employees->count() * 100).'%',
+                            'valuePercentage' => number_format($numberOfJob / $employees->count() * 100) . '%',
                             'color' => $color,
                             'type' => 'body',
                         ];
@@ -3321,7 +3436,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/timezone', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/timezone', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3371,7 +3486,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/costcenter', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/costcenter', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3421,7 +3536,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/religion', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/religion', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3466,7 +3581,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/jobgrade', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/jobgrade', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3511,7 +3626,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/employmentstatus', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/employmentstatus', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3557,7 +3672,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/worklocation', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/worklocation', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3604,7 +3719,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/attendances/shift-pattern', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/attendances/shift-pattern', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3659,7 +3774,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/jobstatus', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/jobstatus', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3704,7 +3819,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/nationality', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/nationality', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3749,7 +3864,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/company', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/company', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3924,7 +4039,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/resigntype', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/resigntype', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -3971,7 +4086,7 @@ class EmployeeService
         try {
             $accessToken = $this->greatdayService->login();
 
-            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl().'/company/resignreason', [
+            $response = Http::withToken($accessToken)->post($this->greatdayService->getBaseUrl() . '/company/resignreason', [
                 'page' => 1,
                 'limit' => 100,
             ]);
@@ -4134,7 +4249,7 @@ class EmployeeService
             $companies = GreatdayCompany::select('code', 'company_id')->get();
 
             $output = $employees
-                ->map(fn (OutOfSyncEmployee $employee) => $this->formatOutOfSyncEmployee($employee, $companies, $defaultData))
+                ->map(fn(OutOfSyncEmployee $employee) => $this->formatOutOfSyncEmployee($employee, $companies, $defaultData))
                 ->all();
 
             return generalResponse(
@@ -4552,7 +4667,7 @@ class EmployeeService
 
                 // A division or supervisor move is blocked while the employee still holds active tasks.
                 $guardedChange = collect($changes)->contains(
-                    fn ($change) => in_array($change['field'], self::TASK_GUARDED_CHANGE_FIELDS, true)
+                    fn($change) => in_array($change['field'], self::TASK_GUARDED_CHANGE_FIELDS, true)
                 );
                 $blocked = $guardedChange && $this->hasActiveProductionTasks($employee);
                 $blockedReason = $blocked
@@ -4762,7 +4877,7 @@ class EmployeeService
                     'query' => "employee_id = {$employee->id}",
                 ],
             ],
-            where: 'status = '.TaskStatus::OnProgress->value
+            where: 'status = ' . TaskStatus::OnProgress->value
         )->isNotEmpty();
     }
 
@@ -4839,7 +4954,7 @@ class EmployeeService
         return [
             'positionsByCode' => $positions->whereNotNull('greatday_code')->keyBy('greatday_code')->map->id->toArray(),
             'positionsById' => $positions->keyBy('id')->map->name->toArray(),
-            'divisionByPositionId' => $positions->keyBy('id')->map(fn ($p) => $p->division?->name)->toArray(),
+            'divisionByPositionId' => $positions->keyBy('id')->map(fn($p) => $p->division?->name)->toArray(),
             'employmentByCode' => $employmentStatuses->whereNotNull('code')->keyBy('code')->map->id->toArray(),
             'employmentById' => $employmentStatuses->keyBy('id')->map->name->toArray(),
             'terminalEmploymentStatusIds' => $employmentStatuses->where('is_terminal', true)->pluck('id')->all(),
@@ -4864,7 +4979,7 @@ class EmployeeService
                 return $carry;
             }, []),
             'companyIdByCode' => $companies->whereNotNull('code')
-                ->mapWithKeys(fn ($company) => [(string) $company->code => (string) $company->company_id])
+                ->mapWithKeys(fn($company) => [(string) $company->code => (string) $company->company_id])
                 ->toArray(),
         ];
     }
@@ -4902,11 +5017,11 @@ class EmployeeService
                 'field' => $field,
                 'label' => $label,
                 'sensitive' => false,
-                'changed' => fn (Employee $e, array $gd): bool => $this->normalizeValue($gd[$key] ?? null) !== null
+                'changed' => fn(Employee $e, array $gd): bool => $this->normalizeValue($gd[$key] ?? null) !== null
                     && $this->normalizeValue($gd[$key] ?? null) !== $this->normalizeValue($e->{$column}),
-                'from' => fn (Employee $e): string => $this->displayCode($e->{$column}, $displayMap),
-                'to' => fn (array $gd): string => $this->displayCode($gd[$key] ?? null, $displayMap),
-                'columns' => fn (array $gd): array => [$column => $this->normalizeValue($gd[$key] ?? null)],
+                'from' => fn(Employee $e): string => $this->displayCode($e->{$column}, $displayMap),
+                'to' => fn(array $gd): string => $this->displayCode($gd[$key] ?? null, $displayMap),
+                'columns' => fn(array $gd): array => [$column => $this->normalizeValue($gd[$key] ?? null)],
             ];
         }
 
@@ -4917,11 +5032,11 @@ class EmployeeService
             'field' => 'company',
             'label' => 'Company',
             'sensitive' => false,
-            'changed' => fn (Employee $e, array $gd): bool => ($to = $this->canonicalCompanyId($gd['companyId'] ?? null, $maps)) !== null
+            'changed' => fn(Employee $e, array $gd): bool => ($to = $this->canonicalCompanyId($gd['companyId'] ?? null, $maps)) !== null
                 && $to !== $this->canonicalCompanyId($e->greatday_company, $maps),
-            'from' => fn (Employee $e): string => $this->displayCode($e->greatday_company, $maps['companyNameByKey']),
-            'to' => fn (array $gd): string => $this->displayCode($gd['companyId'] ?? null, $maps['companyNameByKey']),
-            'columns' => fn (array $gd): array => ['greatday_company' => $this->normalizeValue($gd['companyId'] ?? null)],
+            'from' => fn(Employee $e): string => $this->displayCode($e->greatday_company, $maps['companyNameByKey']),
+            'to' => fn(array $gd): string => $this->displayCode($gd['companyId'] ?? null, $maps['companyNameByKey']),
+            'columns' => fn(array $gd): array => ['greatday_company' => $this->normalizeValue($gd['companyId'] ?? null)],
         ];
 
         // date fields: [field, label, column, greatday key]
@@ -4936,11 +5051,11 @@ class EmployeeService
                 'field' => $field,
                 'label' => $label,
                 'sensitive' => false,
-                'changed' => fn (Employee $e, array $gd): bool => $this->greatdayDate($gd[$key] ?? null) !== null
+                'changed' => fn(Employee $e, array $gd): bool => $this->greatdayDate($gd[$key] ?? null) !== null
                     && $this->greatdayDate($gd[$key] ?? null) !== ($e->{$column} ? Carbon::parse($e->{$column})->format('Y-m-d') : null),
-                'from' => fn (Employee $e): string => $e->{$column} ? Carbon::parse($e->{$column})->format('Y-m-d') : '-',
-                'to' => fn (array $gd): string => $this->greatdayDate($gd[$key] ?? null) ?? '-',
-                'columns' => fn (array $gd): array => [$column => $this->greatdayDate($gd[$key] ?? null)],
+                'from' => fn(Employee $e): string => $e->{$column} ? Carbon::parse($e->{$column})->format('Y-m-d') : '-',
+                'to' => fn(array $gd): string => $this->greatdayDate($gd[$key] ?? null) ?? '-',
+                'columns' => fn(array $gd): array => [$column => $this->greatdayDate($gd[$key] ?? null)],
             ];
         }
 
@@ -4949,11 +5064,11 @@ class EmployeeService
             'field' => 'phone',
             'label' => 'Phone',
             'sensitive' => true,
-            'changed' => fn (Employee $e, array $gd): bool => ($to = $this->normalizePhone($gd['phone'] ?? null)) !== null
+            'changed' => fn(Employee $e, array $gd): bool => ($to = $this->normalizePhone($gd['phone'] ?? null)) !== null
                 && $to !== $this->normalizePhone($e->phone),
-            'from' => fn (Employee $e): string => (string) ($this->normalizePhone($e->phone) ?? '-'),
-            'to' => fn (array $gd): string => (string) ($this->normalizePhone($gd['phone'] ?? null) ?? '-'),
-            'columns' => fn (array $gd): array => ['phone' => $this->normalizePhone($gd['phone'] ?? null)],
+            'from' => fn(Employee $e): string => (string) ($this->normalizePhone($e->phone) ?? '-'),
+            'to' => fn(array $gd): string => (string) ($this->normalizePhone($gd['phone'] ?? null) ?? '-'),
+            'columns' => fn(array $gd): array => ['phone' => $this->normalizePhone($gd['phone'] ?? null)],
         ];
 
         // name (concatenated)
@@ -4961,11 +5076,11 @@ class EmployeeService
             'field' => 'name',
             'label' => 'Name',
             'sensitive' => false,
-            'changed' => fn (Employee $e, array $gd): bool => $this->normalizeValue($this->greatdayFullName($gd)) !== null
+            'changed' => fn(Employee $e, array $gd): bool => $this->normalizeValue($this->greatdayFullName($gd)) !== null
                 && $this->normalizeValue($this->greatdayFullName($gd)) !== $this->normalizeValue($e->name),
-            'from' => fn (Employee $e): string => (string) ($e->name ?? '-'),
-            'to' => fn (array $gd): string => $this->greatdayFullName($gd) ?: '-',
-            'columns' => fn (array $gd): array => ['name' => $this->greatdayFullName($gd)],
+            'from' => fn(Employee $e): string => (string) ($e->name ?? '-'),
+            'to' => fn(array $gd): string => $this->greatdayFullName($gd) ?: '-',
+            'columns' => fn(array $gd): array => ['name' => $this->greatdayFullName($gd)],
         ];
 
         // gender (coded -> enum, displayed as label)
@@ -4973,11 +5088,11 @@ class EmployeeService
             'field' => 'gender',
             'label' => 'Gender',
             'sensitive' => false,
-            'changed' => fn (Employee $e, array $gd): bool => ($to = $this->mapGender((string) ($gd['gender'] ?? ''))) !== null
+            'changed' => fn(Employee $e, array $gd): bool => ($to = $this->mapGender((string) ($gd['gender'] ?? ''))) !== null
                 && $to !== $e->gender?->value,
-            'from' => fn (Employee $e): string => $e->gender ? Gender::getGender($e->gender->value) : '-',
-            'to' => fn (array $gd): string => Gender::getGender($this->mapGender((string) ($gd['gender'] ?? '')) ?? ''),
-            'columns' => fn (array $gd): array => ['gender' => $this->mapGender((string) ($gd['gender'] ?? ''))],
+            'from' => fn(Employee $e): string => $e->gender ? Gender::getGender($e->gender->value) : '-',
+            'to' => fn(array $gd): string => Gender::getGender($this->mapGender((string) ($gd['gender'] ?? '')) ?? ''),
+            'columns' => fn(array $gd): array => ['gender' => $this->mapGender((string) ($gd['gender'] ?? ''))],
         ];
 
         // position (posCode -> PositionBackup)
@@ -4985,11 +5100,11 @@ class EmployeeService
             'field' => 'position',
             'label' => 'Position',
             'sensitive' => true,
-            'changed' => fn (Employee $e, array $gd): bool => ($to = $maps['positionsByCode'][$gd['posCode'] ?? ''] ?? null) !== null
+            'changed' => fn(Employee $e, array $gd): bool => ($to = $maps['positionsByCode'][$gd['posCode'] ?? ''] ?? null) !== null
                 && $to !== $e->position_id,
-            'from' => fn (Employee $e): string => $maps['positionsById'][$e->position_id] ?? '-',
-            'to' => fn (array $gd): string => (string) ($gd['posNameEn'] ?? '-'),
-            'columns' => fn (array $gd): array => ['position_id' => $maps['positionsByCode'][$gd['posCode'] ?? ''] ?? null],
+            'from' => fn(Employee $e): string => $maps['positionsById'][$e->position_id] ?? '-',
+            'to' => fn(array $gd): string => (string) ($gd['posNameEn'] ?? '-'),
+            'columns' => fn(array $gd): array => ['position_id' => $maps['positionsByCode'][$gd['posCode'] ?? ''] ?? null],
         ];
 
         // division (derived from the position's division; no own column — position_id carries it).
@@ -5003,9 +5118,9 @@ class EmployeeService
 
                 return $to !== null && $to !== ($maps['divisionByPositionId'][$e->position_id] ?? null);
             },
-            'from' => fn (Employee $e): string => $maps['divisionByPositionId'][$e->position_id] ?? '-',
-            'to' => fn (array $gd): string => $this->greatdayDivisionName($gd, $maps) ?? '-',
-            'columns' => fn (array $gd): array => [], // derived from position_id; nothing to write directly
+            'from' => fn(Employee $e): string => $maps['divisionByPositionId'][$e->position_id] ?? '-',
+            'to' => fn(array $gd): string => $this->greatdayDivisionName($gd, $maps) ?? '-',
+            'columns' => fn(array $gd): array => [], // derived from position_id; nothing to write directly
         ];
 
         // boss (spvParent -> employee.greatday_emp_id); never cleared when unresolved
@@ -5022,13 +5137,13 @@ class EmployeeService
 
                 return $to !== null && $to !== $e->boss_id;
             },
-            'from' => fn (Employee $e): string => $e->boss_id ? ($maps['employeesById'][$e->boss_id] ?? '-') : '-',
+            'from' => fn(Employee $e): string => $e->boss_id ? ($maps['employeesById'][$e->boss_id] ?? '-') : '-',
             'to' => function (array $gd) use ($maps): string {
                 $bossId = $maps['employeesByGreatdayEmpId'][$gd['spvParent'] ?? ''] ?? null;
 
                 return $bossId ? ($maps['employeesById'][$bossId] ?? '-') : (string) ($gd['spvParent'] ?? '-');
             },
-            'columns' => fn (array $gd): array => ['boss_id' => $maps['employeesByGreatdayEmpId'][$gd['spvParent'] ?? ''] ?? null],
+            'columns' => fn(array $gd): array => ['boss_id' => $maps['employeesByGreatdayEmpId'][$gd['spvParent'] ?? ''] ?? null],
         ];
 
         // employment status (code -> EmploymentStatus, also stores the raw code)
@@ -5045,9 +5160,9 @@ class EmployeeService
 
                 return $to !== null && $to !== $e->employment_status_id;
             },
-            'from' => fn (Employee $e): string => $e->employment_status_id ? ($maps['employmentById'][$e->employment_status_id] ?? '-') : '-',
-            'to' => fn (array $gd): string => (string) ($gd['employmentStatus'] ?? $gd['employmentStatusCode'] ?? '-'),
-            'columns' => fn (array $gd): array => [
+            'from' => fn(Employee $e): string => $e->employment_status_id ? ($maps['employmentById'][$e->employment_status_id] ?? '-') : '-',
+            'to' => fn(array $gd): string => (string) ($gd['employmentStatus'] ?? $gd['employmentStatusCode'] ?? '-'),
+            'columns' => fn(array $gd): array => [
                 'employment_status_id' => $maps['employmentByCode'][$gd['employmentStatusCode'] ?? ''] ?? null,
                 'greatday_employment_status' => $gd['employmentStatusCode'] ?? null,
             ],
@@ -5066,9 +5181,9 @@ class EmployeeService
 
                 return $this->bankSignature($this->firstBankDetail($e)) !== $this->bankSignature($to);
             },
-            'from' => fn (Employee $e): string => $this->bankDisplay($this->firstBankDetail($e)),
-            'to' => fn (array $gd): string => $this->bankDisplay($this->greatdayBankAccount($gd)),
-            'columns' => fn (array $gd): array => ['bank_detail' => [$this->greatdayBankAccount($gd)]],
+            'from' => fn(Employee $e): string => $this->bankDisplay($this->firstBankDetail($e)),
+            'to' => fn(array $gd): string => $this->bankDisplay($this->greatdayBankAccount($gd)),
+            'columns' => fn(array $gd): array => ['bank_detail' => [$this->greatdayBankAccount($gd)]],
         ];
 
         return $specs;
@@ -5156,7 +5271,7 @@ class EmployeeService
             return null;
         }
 
-        return ($bank['bank_name'] ?? '').'|'.($bank['account_number'] ?? '');
+        return ($bank['bank_name'] ?? '') . '|' . ($bank['account_number'] ?? '');
     }
 
     /**
@@ -5168,7 +5283,7 @@ class EmployeeService
             return '-';
         }
 
-        return trim(($bank['bank_name'] ?? '').' '.($bank['account_number'] ?? ''));
+        return trim(($bank['bank_name'] ?? '') . ' ' . ($bank['account_number'] ?? ''));
     }
 
     /**
@@ -5334,7 +5449,7 @@ class EmployeeService
         $exists = OutOfSyncEmployee::where('greatday_employee_id', $employeeData['empId'])->exists();
 
         if ($exists) {
-            $values = array_filter($values, fn ($value) => $value !== null && $value !== '');
+            $values = array_filter($values, fn($value) => $value !== null && $value !== '');
         }
 
         OutOfSyncEmployee::updateOrCreate(
@@ -5356,8 +5471,8 @@ class EmployeeService
      */
     protected function mapGreatdayOutOfSyncAttributes(array $employeeData): array
     {
-        $value = fn (string $key) => filled($employeeData[$key] ?? null) ? $employeeData[$key] : null;
-        $date = fn (string $key) => filled($employeeData[$key] ?? null) ? Carbon::parse($employeeData[$key]) : null;
+        $value = fn(string $key) => filled($employeeData[$key] ?? null) ? $employeeData[$key] : null;
+        $date = fn(string $key) => filled($employeeData[$key] ?? null) ? Carbon::parse($employeeData[$key]) : null;
 
         return [
             'first_name' => $value('firstName'),
@@ -5641,7 +5756,7 @@ class EmployeeService
      */
     protected function buildGreatdayAddPayload(Employee $employee, array $provided): array
     {
-        $value = fn (string $column) => $provided[$column] ?? $employee->{$column};
+        $value = fn(string $column) => $provided[$column] ?? $employee->{$column};
         [$first, $middle, $last] = $this->splitName((string) $employee->name);
         $supervisorEmpNo = $this->greatdaySupervisorEmpNo($employee, $provided);
         $bank = $this->firstBankDetail($employee);
@@ -5680,7 +5795,7 @@ class EmployeeService
             'bankCode' => $bank['bank_name'] ?? null,
             'bankAccount' => $bank['account_number'] ?? null,
             'bankAccountName' => $bank['account_holder_name'] ?? null,
-        ], fn ($v) => $v !== null && $v !== '');
+        ], fn($v) => $v !== null && $v !== '');
     }
 
     /**
