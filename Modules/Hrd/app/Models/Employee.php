@@ -359,6 +359,21 @@ class Employee extends Model
         return $this->belongsTo(EmploymentStatus::class, 'employment_status_id');
     }
 
+    public function careerHistories(): HasMany
+    {
+        return $this->hasMany(EmployeeTransferHistory::class, 'employee_id');
+    }
+
+    public function jobGradeDetail(): BelongsTo
+    {
+        return $this->belongsTo(GreatdayJobGrade::class, 'greatday_job_grade', 'code');
+    }
+
+    public function costCenterDetail(): BelongsTo
+    {
+        return $this->belongsTo(GreatdayCostCenter::class, 'greatday_cost_center', 'code');
+    }
+
     public function resignData(): HasOne
     {
         return $this->hasOne(EmployeeResign::class, 'employee_id');

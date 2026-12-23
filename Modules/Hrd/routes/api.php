@@ -42,6 +42,7 @@ Route::controller(EmployeeController::class)
     ->group(function () {
         Route::get('employees', 'list');
         Route::post('employees', 'store')->name('employees.store');
+        Route::get('employees/list-v2', 'getAllEmployees')->name('employees.listV2');
         Route::get('employees/all', 'getAll');
         Route::get('employees/employmentChart', 'getEmploymentChart');
         Route::get('employees/dashboardElement', 'getDashboardElement');

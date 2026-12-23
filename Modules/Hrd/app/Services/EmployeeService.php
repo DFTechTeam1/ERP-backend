@@ -424,6 +424,181 @@ class EmployeeService
     }
 
     /**
+     * Employee list for the V2 table — migrated from the Express endpoint
+     * GET /api/v2/hrd/employees (EmployeeService.getAllEmployees).
+     *
+     * The response mirrors that endpoint exactly so the V2 frontend can consume this Laravel
+     * route unchanged: the paginated item shape (EmployeeListTableDto, including the nested
+     * career_histories[] array), created_at DESC ordering, and the page/limit/name/status/position
+     * query params. Employees in an active terminal employment status are excluded by default.
+     */
+    public function getAllEmployees(): array
+    {
+        try {
+            $limit = (int) (request('limit') ?: 10);
+            $page = (int) (request('page') ?: 1);
+            $offset = $page > 1 ? ($page - 1) * $limit : 0;
+
+            $conditions = [];
+
+            $status = request('status');
+            if (! empty($status)) {
+                $conditions[] = 'employment_status_id = ' . (int) $status;
+            } else {
+                $terminalIds = EmploymentStatus::query()
+                    ->where('is_terminal', true)
+                    ->where('is_active', true)
+                    ->pluck('id')
+                    ->all();
+
+                if (! empty($terminalIds)) {
+                    $conditions[] = 'employment_status_id NOT IN (' . implode(',', $terminalIds) . ')';
+                }
+            }
+
+            $name = request('name');
+            if (! empty($name)) {
+                $sanitizedName = str_replace(["'", '\\'], '', $name);
+                $conditions[] = "name LIKE '%{$sanitizedName}%'";
+            }
+
+            $position = request('position');
+            if (! empty($position)) {
+                $positionIds = [];
+                foreach (explode(',', $position) as $positionUid) {
+                    $positionId = getIdFromUid(trim($positionUid), new PositionBackup);
+                    if ($positionId) {
+                        $positionIds[] = $positionId;
+                    }
+                }
+
+                if (! empty($positionIds)) {
+                    $conditions[] = 'position_id IN (' . implode(',', $positionIds) . ')';
+                }
+            }
+
+            $where = implode(' and ', $conditions);
+
+            $relation = [
+                'position:id,uid,name,division_id',
+                'position.division:id,name',
+                'boss:id,uid,name',
+                'employmentStatus:id,code,name',
+                'user:id,email_verified_at',
+                'user.roles',
+                'jobGradeDetail:code,name',
+                'costCenterDetail:code,name_en',
+                'careerHistories' => fn ($query) => $query->orderByDesc('id')->with([
+                    'toPosition:id,uid,name',
+                    'toWorkLocation:id,code,name',
+                    'toCostCenter:id,code,name_en',
+                    'toEmploymentStatus:id,code,name',
+                    'toBoss:id,uid',
+                ]),
+            ];
+
+            $employees = $this->repo->pagination(
+                'id,uid,employee_id,name,avatar,phone,email,join_date,position_id,boss_id,employment_status_id,user_id,greatday_job_grade,greatday_cost_center,greatday_work_location,greatday_emp_id',
+                $where,
+                $relation,
+                $limit,
+                $offset,
+                [],
+                'created_at desc',
+            );
+
+            $paginated = collect($employees)->map(function ($employee) {
+                $role = $employee->user?->roles?->first();
+                $roleName = $role?->name ?? '';
+                $roleId = $role ? (string) $role->id : '';
+
+                $careerHistories = collect($employee->careerHistories)->map(function ($career) use ($employee, $roleName) {
+                    return [
+                        'history_id' => $career->id,
+                        'employee_id' => $career->employee_id,
+                        'transfer_type' => $career->transfer_type,
+                        'position_name' => $career->to_position_name,
+                        'cost_center_name' => $career->to_cost_center_name,
+                        'effective_date' => $career->effective_date ? date('j F Y', strtotime($career->effective_date)) : '',
+                        'effective_date_raw' => (string) $career->effective_date,
+                        'employment_status_name' => $employee->employmentStatus?->name ?? '',
+                        'current_work_location_name' => $career->toWorkLocation?->name ?? '',
+                        'current_work_location_code' => $career->toWorkLocation?->code ?? '',
+                        'current_position_uid' => $career->toPosition?->uid ?? '',
+                        'current_position_name' => $career->toPosition?->name ?? '',
+                        'current_role_name' => $roleName,
+                        'current_job_grade_code' => $employee->greatday_job_grade ?? '',
+                        'current_job_grade_name' => $employee->jobGradeDetail?->name ?? '',
+                        'current_cost_center_code' => $career->toCostCenter?->code ?? '',
+                        'current_cost_center_name' => $career->toCostCenter?->name_en ?? '',
+                        'current_boss_name' => $career->to_boss_name ?? '',
+                        'current_boss_uid' => $career->toBoss?->uid ?? '',
+                        'current_employment_status_code' => $career->toEmploymentStatus?->code ?? '',
+                        'current_employment_status_name' => $career->toEmploymentStatus?->name ?? '',
+                        'previous_position_name' => $career->from_position_name ?? '',
+                        'previous_work_location_name' => $career->from_work_location_name,
+                        'previous_cost_center_name' => $career->from_cost_center_name,
+                        'previous_boss_name' => $career->from_boss_name,
+                        'previous_employment_status_name' => $career->from_employment_status_name ?? '',
+                    ];
+                })->sortByDesc('effective_date_raw')->values()->toArray();
+
+                $isHavePlanToResign = collect($careerHistories)->contains(function ($career) {
+                    return $career['transfer_type'] === 'TERMINATION'
+                        && ! empty($career['effective_date_raw'])
+                        && Carbon::parse($career['effective_date_raw'])->isFuture();
+                });
+
+                return [
+                    'uid' => $employee->uid,
+                    'employee_id' => $employee->employee_id,
+                    'name' => $employee->name,
+                    'photo' => $employee->avatar ?: null,
+                    'position' => $employee->position?->name ?? null,
+                    'division' => $employee->position?->division?->name ?? null,
+                    'job_grade' => $employee->greatday_job_grade ?: null,
+                    'job_grade_name' => $employee->jobGradeDetail?->name ?? '',
+                    'join_date' => $employee->join_date ? date('d M Y', strtotime($employee->join_date)) : '',
+                    'work_location' => $employee->greatday_work_location ?: '-',
+                    'supervisor' => $employee->boss?->name ?? null,
+                    'manager' => $employee->boss?->name ?? null,
+                    'cost_center_code' => $employee->greatday_cost_center ?? '',
+                    'cost_center_name' => $employee->costCenterDetail?->name_en ?? '',
+                    'is_erp_user' => $employee->user ? true : false,
+                    'status' => $employee->employmentStatus?->name ?? null,
+                    'email_verified' => $employee->user?->email_verified_at ? true : false,
+                    'is_sync_with_greatday' => $employee->greatday_emp_id ? true : false,
+                    'email' => $employee->email,
+                    'boss_name' => $employee->boss?->name ?? '',
+                    'boss_uid' => $employee->boss?->uid ?? '',
+                    'role_name' => $roleName,
+                    'role_id' => $roleId,
+                    'position_uid' => $employee->position?->uid ?? '',
+                    'career_histories' => $careerHistories,
+                    'phone' => $employee->phone ?? '',
+                    'employment_status_name' => $employee->employmentStatus?->name ?? '',
+                    'employment_status_code' => $employee->employmentStatus?->code ?? '',
+                    'is_have_plan_to_resign' => $isHavePlanToResign,
+                ];
+            })->toArray();
+
+            $totalData = $this->repo->list('id', $where)->count();
+
+            return generalResponse(
+                'Employees retrieved successfully',
+                false,
+                [
+                    'paginated' => $paginated,
+                    'totalData' => $totalData,
+                ],
+                200,
+            );
+        } catch (\Throwable $th) {
+            return errorResponse($th);
+        }
+    }
+
+    /**
      * Get list of 3d Modeller Employee
      */
     public function get3DModeller(?string $projectUid = null, ?string $taskUid = null): array

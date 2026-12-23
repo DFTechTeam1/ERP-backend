@@ -89,6 +89,14 @@ class EmployeeController extends Controller
     }
 
     /**
+     * V2 employee table listing, migrated from Express GET /api/v2/hrd/employees.
+     */
+    public function getAllEmployees(): JsonResponse
+    {
+        return apiResponse($this->employeeService->getAllEmployees());
+    }
+
+    /**
      * Get list of 3D modeller Employee
      */
     public function get3DModeller(string $projectUid, string $taskUid): JsonResponse
