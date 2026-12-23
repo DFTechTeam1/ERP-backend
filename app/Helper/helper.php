@@ -1,7 +1,12 @@
 <?php
 
+use App\Enums\Cache\CacheKey;
+use App\Enums\Employee\Status;
+use App\Enums\ErrorCode\ApiErrorCode;
 use App\Enums\ErrorCode\Code;
 use App\Enums\System\BaseRole;
+use App\Exceptions\Contracts\HasErrorCode;
+use App\Models\User;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Http\JsonResponse;
@@ -47,13 +52,15 @@ if (! function_exists('successResponse')) {
         string $message,
         $error = false,
         array $data = [],
-        int $code = 201
+        int $code = 201,
+        ?string $errorCode = null
     ): array {
         return [
             'error' => $error,
             'message' => $message,
             'data' => $data,
             'code' => $code,
+            'error_code' => $errorCode,
         ];
     }
 }
@@ -117,17 +124,20 @@ if (! function_exists('errorMessage')) {
 if (! function_exists('apiResponse')) {
     function apiResponse(array $payload): JsonResponse
     {
-        if ($payload['code'] == 422) {
-            return response()->json([
-                'message' => $payload['message'],
-                'errors' => isset($payload['data']) ? $payload['data'] : [],
-            ], $payload['code']);
-        } else {
-            return response()->json([
-                'message' => $payload['message'],
-                'data' => isset($payload['data']) ? $payload['data'] : [],
-            ], $payload['code']);
+        $body = ['message' => $payload['message']];
+
+        // Stable machine-readable error code, emitted only when the payload carries one.
+        if (! empty($payload['error_code'])) {
+            $body['error_code'] = $payload['error_code'];
         }
+
+        if ($payload['code'] == 422) {
+            $body['errors'] = $payload['data'] ?? [];
+        } else {
+            $body['data'] = $payload['data'] ?? [];
+        }
+
+        return response()->json($body, $payload['code']);
     }
 }
 
@@ -155,15 +165,30 @@ if (! function_exists('validationErrorResponse')) {
 }
 
 if (! function_exists('errorResponse')) {
-    function errorResponse($message, array $data = [], $code = null)
+    function errorResponse($message, array $data = [], $code = null, ?ApiErrorCode $errorCode = null)
     {
-        $code = ! $code ? Code::BadRequest->value : $code;
+        // Resolve the stable error code: an explicit argument wins, otherwise read one the thrown
+        // domain exception declares (HasErrorCode).
+        $resolvedErrorCode = $errorCode;
+        if (! $resolvedErrorCode && $message instanceof HasErrorCode) {
+            $resolvedErrorCode = $message->errorCode();
+        }
+
+        // HTTP status resolution (kept backward compatible):
+        //  - an explicit $code always wins;
+        //  - otherwise an error code passed EXPLICITLY as an argument drives the status;
+        //  - a code that came only from the exception keeps the legacy 400 default, so attaching
+        //    error codes to existing exceptions never silently changes their HTTP status.
+        if (! $code) {
+            $code = $errorCode ? $errorCode->httpStatus() : Code::BadRequest->value;
+        }
 
         return generalResponse(
             errorMessage($message),
             true,
             $data,
             $code,
+            $resolvedErrorCode?->value,
         );
     }
 }

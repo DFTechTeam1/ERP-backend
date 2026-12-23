@@ -88,79 +88,79 @@ class UserService
 
     public function list()
     {
-        $itemsPerPage = request('itemsPerPage') ?? config('app.pagination_length');
-        $page = request('page') ?? 1;
-        $page = $page == 1 ? 0 : $page;
-        $page = $page > 0 ? $page * $itemsPerPage - $itemsPerPage : 0;
+        $itemsPerPage = (int) (request('limit') ?: 10);
+        $page = (int) (request('page') ?: 1);
+        $offset = $page > 1 ? ($page - 1) * $itemsPerPage : 0;
+
         $where = '';
+        $whereHas = [];
 
-        $search = request('search');
-
-        if (! empty($search)) { // array
-            $where = formatSearchConditions($search['filters'], $where);
+        $email = request('email');
+        if (! empty($email)) {
+            $sanitizedEmail = str_replace(["'", '\\'], '', strtolower($email));
+            $where = "LOWER(email) LIKE '%{$sanitizedEmail}%'";
         }
 
-        $sort = 'email asc';
-        if (request('sort')) {
-            $sort = '';
-            foreach (request('sort') as $sortList) {
-                if ($sortList['field'] == 'email') {
-                    $sort = $sortList['field']." {$sortList['order']},";
-                } else {
-                    $sort .= ','.$sortList['field']." {$sortList['order']},";
-                }
-            }
+        $name = request('name');
+        if (! empty($name)) {
+            $sanitizedName = str_replace(["'", '\\'], '', strtolower($name));
+            $whereHas[] = [
+                'relation' => 'employee',
+                'query' => "LOWER(name) LIKE '%{$sanitizedName}%'",
+            ];
+        }
 
-            $sort = rtrim($sort, ',');
-            $sort = ltrim($sort, ',');
+        $roleUid = request('role_uid');
+        if (! empty($roleUid)) {
+            $roleId = (int) $roleUid;
+            $whereHas[] = [
+                'relation' => 'roles',
+                'query' => "roles.id = {$roleId}",
+            ];
         }
 
         $paginated = $this->repo->pagination(
-            'id,uid,email,email_verified_at',
+            'id,uid,email,email_verified_at,employee_id',
             $where,
-            ['lastLogin:id,user_id,login_at'],
+            [
+                'employee:id,uid,name,employee_id',
+                'roles',
+                'lastLogin' => fn ($query) => $query->orderByDesc('login_at'),
+            ],
             $itemsPerPage,
-            $page,
-            [],
-            $sort
+            $offset,
+            $whereHas,
+            'created_at desc',
         );
 
-        $paginated = collect((object) $paginated)->map(function ($item) {
-            $roles = $item->getRoleNames();
-            $isDeletable = true;
-            $isEditable = true;
-            $canResendActivation = false;
-
-            // if user see himself on the list, then user cannot delete the data
-            if ($item->id == Auth::id()) {
-                $isDeletable = false;
-            }
-
-            if (! $item->email_verified_at) {
-                $canResendActivation = true;
-            }
+        $paginated = collect($paginated)->map(function ($item) {
+            $role = $item->roles->first();
+            $lastLogin = $item->lastLogin?->login_at;
 
             return [
-                'last_login_at' => $item->lastLogin ? date('Y-m-d H:i:s', strtotime($item->lastLogin->login_at)) : null,
-                'uid' => $item->uid,
+                'name' => $item->employee?->name ?? 'N/A',
                 'email' => $item->email,
-                'role_name' => count($roles) > 0 ? $roles[0] : null,
-                'status' => $item->status,
-                'status_color' => $item->status_color,
-                'is_deleteable' => $isDeletable,
-                'is_editable' => $isEditable,
-                'can_resend_activation' => $canResendActivation,
+                'role' => $role?->name ?? 'N/A',
+                'last_login_at' => $lastLogin
+                    ? Carbon::parse($lastLogin)->format('j F Y H:i:s')
+                    : 'N/A',
+                'employee_id' => $item->employee?->employee_id ?? 'N/A',
+                'uid' => $item->uid,
+                'role_uid' => $role ? (string) $role->id : '',
+                'employee_uid' => $item->employee?->uid ?? '',
             ];
         })->toArray();
-        $totalData = $this->repo->list('id', $where)->count();
+
+        $totalData = $this->repo->countList($where, $whereHas);
 
         return generalResponse(
-            'success',
+            'Users retrieved successfully',
             false,
             [
                 'paginated' => $paginated,
                 'totalData' => $totalData,
             ],
+            200,
         );
     }
 

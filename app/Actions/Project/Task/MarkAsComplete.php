@@ -245,15 +245,22 @@ class MarkAsComplete
 
         // Complete work state
         $currentPics = json_decode($task->current_pics, true) ?? [];
-        $currentPicData = $this->employeeRepo->list(select: 'id', where: 'id IN ('.implode(',', $currentPics).')');
-        $currentPicIds = $currentPicData->pluck('id')->toArray();
+        $currentPicIds = [];
 
-        $this->projectTaskWorkStateRepo->update(
-            data: [
-                'complete_at' => Carbon::now(),
-            ],
-            where: "task_id = {$task->id} AND employee_id IN (".implode(',', $currentPics).') AND complete_at IS NULL'
-        );
+        // A task can reach completion with no current PIC (e.g. current_pics is NULL because
+        // it was never claimed, or is being force-completed). Guard the IN () clauses so an
+        // empty list does not produce invalid SQL; there is simply no work state to close.
+        if (! empty($currentPics)) {
+            $currentPicData = $this->employeeRepo->list(select: 'id', where: 'id IN ('.implode(',', $currentPics).')');
+            $currentPicIds = $currentPicData->pluck('id')->toArray();
+
+            $this->projectTaskWorkStateRepo->update(
+                data: [
+                    'complete_at' => Carbon::now(),
+                ],
+                where: "task_id = {$task->id} AND employee_id IN (".implode(',', $currentPics).') AND complete_at IS NULL'
+            );
+        }
 
         // Mark current approval state as complete
         $this->projectTaskPicApprovalstateRepo->update(

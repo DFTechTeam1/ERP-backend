@@ -72,6 +72,20 @@ class UserRepository
             $query->whereRaw($where);
         }
 
+        if (count($whereHas) > 0) {
+            foreach ($whereHas as $queryItem) {
+                if (! isset($queryItem['type'])) {
+                    $query->whereHas($queryItem['relation'], function ($qd) use ($queryItem) {
+                        $qd->whereRaw($queryItem['query']);
+                    });
+                } else {
+                    $query->orWhereHas($queryItem['relation'], function ($qd) use ($queryItem) {
+                        $qd->whereRaw($queryItem['query']);
+                    });
+                }
+            }
+        }
+
         if ($relation) {
             $query->with($relation);
         }
@@ -81,6 +95,39 @@ class UserRepository
         }
 
         return $query->skip($page)->take($itemsPerPage)->get();
+    }
+
+    /**
+     * Count users matching the given raw where clause and relation constraints.
+     *
+     * Mirrors the filters applied in pagination() so a paginated listing and its
+     * total count stay in sync, without loading every matching row into memory.
+     *
+     * @param  array<int, array{relation: string, query: string, type?: string}>  $whereHas
+     */
+    public function countList(string $where = '', array $whereHas = []): int
+    {
+        $query = $this->model->query();
+
+        if (! empty($where)) {
+            $query->whereRaw($where);
+        }
+
+        if (count($whereHas) > 0) {
+            foreach ($whereHas as $queryItem) {
+                if (! isset($queryItem['type'])) {
+                    $query->whereHas($queryItem['relation'], function ($qd) use ($queryItem) {
+                        $qd->whereRaw($queryItem['query']);
+                    });
+                } else {
+                    $query->orWhereHas($queryItem['relation'], function ($qd) use ($queryItem) {
+                        $qd->whereRaw($queryItem['query']);
+                    });
+                }
+            }
+        }
+
+        return $query->count();
     }
 
     /**

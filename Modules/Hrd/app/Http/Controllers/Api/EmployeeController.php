@@ -50,7 +50,9 @@ class EmployeeController extends Controller
     public function list()
     {
         $selects = [
-            'id', 'uid', 'name',
+            'id',
+            'uid',
+            'name',
             'address',
             'employee_id',
             'nickname',
@@ -403,6 +405,19 @@ class EmployeeController extends Controller
     }
 
     /**
+     * Complete the employee's ongoing tasks (shortcut taken before resigning them).
+     */
+    public function completeOngoingTasks(string $employeeUid): JsonResponse
+    {
+        return apiResponse($this->employeeService->completeOngoingTasksBeforeResign($employeeUid));
+    }
+
+    public function getEmployeeActiveTask(string $employeeUid): JsonResponse
+    {
+        return apiResponse($this->employeeService->getEmployeeActiveTask($employeeUid));
+    }
+
+    /**
      * Mark selected employee as resign employee
      */
     public function resign(ResignData $request, string $employeeUid): JsonResponse
@@ -450,7 +465,7 @@ class EmployeeController extends Controller
             $employees = Cache::rememberForever(CacheKey::HrDashboardEmoloyeeList->value, function () {
                 return $this->repo->list(
                     select: 'id,name,nickname,status,join_date,gender,job_level_id,date_of_birth',
-                    where: 'deleted_at IS NULL AND status NOT IN ('.Status::Deleted->value.','.Status::Inactive->value.') AND end_date IS NULL'
+                    where: 'deleted_at IS NULL AND status NOT IN (' . Status::Deleted->value . ',' . Status::Inactive->value . ') AND end_date IS NULL'
                 );
             });
         }
