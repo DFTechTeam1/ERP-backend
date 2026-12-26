@@ -2,6 +2,7 @@
 
 namespace Modules\Hrd\Services;
 
+use App\Data\Employee\TransferHistoryListData;
 use App\Enums\Cache\CacheKey;
 use App\Enums\Employee\Education;
 use App\Enums\Employee\Gender;
@@ -488,7 +489,7 @@ class EmployeeService
                 'user.roles',
                 'jobGradeDetail:code,name',
                 'costCenterDetail:code,name_en',
-                'careerHistories' => fn ($query) => $query->orderByDesc('id')->with([
+                'careerHistories' => fn($query) => $query->orderByDesc('id')->with([
                     'toPosition:id,uid,name',
                     'toWorkLocation:id,code,name',
                     'toCostCenter:id,code,name_en',
@@ -3392,7 +3393,7 @@ class EmployeeService
     {
         try {
             $data = $this->greatdayListData(
-                select: 'code,name,updated_at,need_employment_date',
+                select: 'code,name,updated_at,need_employment_date,id',
                 type: 'employmentStatus',
                 searchAbleColumn: 'name',
             );
@@ -3406,6 +3407,7 @@ class EmployeeService
                     'name' => $status->name,
                     'need_employment_date' => $status->need_employment_date,
                     'updated_at' => date('d F Y, H:i', strtotime($status->updated_at)),
+                    'id' => $status->id,
                 ];
             }
 
@@ -6036,6 +6038,86 @@ class EmployeeService
                 data: [
                     'total' => $this->repo->getTotalActiveEmployee(),
                 ]
+            );
+        } catch (\Throwable $th) {
+            return errorResponse($th);
+        }
+    }
+
+    public function getTransferHistory(string $employeeUid)
+    {
+        try {
+            $employee = $this->repo->show(
+                $employeeUid,
+                select: 'id,name,boss_id,position_id,greatday_work_location,greatday_cost_center,employment_status_id',
+                relation: [
+                    'careerHistories.fromCostCenter',
+                    'careerHistories.fromWorkLocation',
+                    'careerHistories.fromEmploymentStatus',
+                    'position:id,name,division_id',
+                    'position.division:id,name',
+                    'costCenterDetail',
+                    'workLocationDetail',
+                    'employmentStatus',
+                    'boss:id,name',
+                ]
+            );
+            $histories = $employee->careerHistories;
+
+            $output = $histories->map(function ($item) use ($employee) {
+                return new TransferHistoryListData(
+                    history_id: $item->id,
+                    employee_id: $item->employee_id,
+                    transfer_type: $item->transfer_type->value,
+                    transfer_type_label: $item->transfer_type->label(),
+                    title: $item->transfer_type->label(),
+                    position: $employee->position->name,
+                    division: $employee->position->division->name,
+                    date_range: date('d F Y', strtotime($item->effective_date)),
+                    effective_date: date('d F Y', strtotime($item->effective_date)),
+                    effective_date_raw: $item->effective_date,
+                    notes: $item->note ?? null,
+                    previous_position_name: $item->from_position_name,
+                    previous_cost_center_name: $item->from_cost_center_name,
+                    previous_cost_center_code: $item->fromCostCenter->code,
+                    previous_work_location_name: $item->from_work_location_name,
+                    previous_work_location_code: $item->fromWorkLocation->code,
+                    previous_employment_status_name: $item->from_employment_status_name,
+                    previous_employment_status_code: $item->fromEmploymentStatus->code,
+                    previous_boss_name: $item->from_boss_name,
+                    current_position_name: $employee->position->name,
+                    current_cost_center_name: $employee?->costCenterDetail?->name_en ?? '-',
+                    current_cost_center_code: $employee?->costCenterDetail?->code ?? '-',
+                    current_work_location_name: $employee->workLocationDetail->name,
+                    current_work_location_code: $employee->workLocationDetail->code,
+                    current_employment_status_name: $employee->employmentStatus->name,
+                    current_employment_status_code: $employee->employmentStatus->code,
+                    current_boss_name: $employee->boss->name,
+                );
+            })->all() ?? [];
+            return generalResponse(
+                message: "Success",
+                data: $output
+            );
+        } catch (\Throwable $th) {
+            return errorResponse($th);
+        }
+    }
+
+    public function showToEdit(string $employeeUid)
+    {
+        try {
+            $employee = $this->repo->show(
+                uid: $employeeUid,
+                relation: [
+                    'boss:id,name,position_id',
+                    'boss.position:id,name',
+                    'employmentStatus:id,name',
+                ]
+            );
+            return generalResponse(
+                message: "Success",
+                data: []
             );
         } catch (\Throwable $th) {
             return errorResponse($th);

@@ -2,6 +2,7 @@
 
 namespace Modules\Hrd\Models;
 
+use App\Enums\Employee\TransferHistory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Company\Models\PositionBackup;
 use Modules\Hrd\Database\Factories\EmployeeTransferHistoryFactory;
+use Override;
 
 // use Modules\Hrd\Database\Factories\EmployeeTransferHistoryFactory;
 
@@ -48,6 +50,13 @@ class EmployeeTransferHistory extends Model
         'note',
     ];
 
+    protected function casts(): array
+    {
+        return [
+            'transfer_type' => TransferHistory::class
+        ];
+    }
+
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'employee_id');
@@ -63,14 +72,29 @@ class EmployeeTransferHistory extends Model
         return $this->belongsTo(GreatdayWorkLocation::class, 'to_work_location_id');
     }
 
+    public function fromWorkLocation(): BelongsTo
+    {
+        return $this->belongsTo(GreatdayWorkLocation::class, 'from_work_location_id');
+    }
+
     public function toCostCenter(): BelongsTo
     {
         return $this->belongsTo(GreatdayCostCenter::class, 'to_cost_center_id');
     }
 
+    public function fromCostCenter(): BelongsTo
+    {
+        return $this->belongsTo(GreatdayCostCenter::class, 'from_cost_center_id');
+    }
+
     public function toEmploymentStatus(): BelongsTo
     {
         return $this->belongsTo(EmploymentStatus::class, 'to_employment_status_id');
+    }
+
+    public function fromEmploymentStatus(): BelongsTo
+    {
+        return $this->belongsTo(EmploymentStatus::class, 'from_employment_status_id');
     }
 
     public function toBoss(): BelongsTo

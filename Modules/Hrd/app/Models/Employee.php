@@ -369,6 +369,11 @@ class Employee extends Model
         return $this->belongsTo(GreatdayJobGrade::class, 'greatday_job_grade', 'code');
     }
 
+    public function workLocationDetail(): BelongsTo
+    {
+        return $this->belongsTo(GreatdayWorkLocation::class, 'greatday_work_location', 'code');
+    }
+
     public function costCenterDetail(): BelongsTo
     {
         return $this->belongsTo(GreatdayCostCenter::class, 'greatday_cost_center', 'code');

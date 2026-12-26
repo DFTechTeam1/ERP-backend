@@ -687,4 +687,9 @@ class EmployeeController extends Controller
     {
         return apiResponse($this->employeeService->totalActiveEmployee());
     }
+
+    public function getTransferHistory(string $employeeUid): JsonResponse
+    {
+        return apiResponse($this->employeeService->getTransferHistory($employeeUid));
+    }
 }
